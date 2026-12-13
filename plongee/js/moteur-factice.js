@@ -40,7 +40,7 @@ const arr = (x) => Math.round(x * 1000) / 1000;
 export function planifier(entree = {}) {
   const p = { ...PARAMETRES_DEFAUT, ...entree };
   const erreurs = [];
-  if (!Array.isArray(p.niveaux) || !p.niveaux.length) erreurs.push('Indiquez au moins un niveau (profondeur et durée).');
+  if (!Array.isArray(p.niveaux) || !p.niveaux.length) erreurs.push('Indiquez au moins une phase (profondeur et durée).');
   else p.niveaux.forEach((n, i) => {
     if (!(n.profondeur > 0 && n.profondeur <= 120)) erreurs.push(`Niveau ${i + 1} : profondeur invalide.`);
     if (!(n.duree > 0)) erreurs.push(`Niveau ${i + 1} : durée invalide.`);
@@ -143,7 +143,7 @@ export function planifier(entree = {}) {
       segment(niv.profondeur, resteFond, 'fond', fo2);
       phases.push({ type: 'fond', debut: arr(f0), fin: arr(t), profDebut: niv.profondeur, profFin: niv.profondeur,
         gaz: nomGaz(fo2), libelle: `Fond à ${niv.profondeur} m` });
-      if (debut === 0) ligne(`Fin du niveau ${niv.profondeur} m`, 'fond', fo2);
+      if (debut === 0) ligne(`Fin de la phase à ${niv.profondeur} m`, 'fond', fo2);
     });
   };
 

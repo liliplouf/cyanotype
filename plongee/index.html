@@ -38,10 +38,10 @@
 
       <fieldset class="carte">
         <legend>Plongée prévue</legend>
-        <p class="aide" id="aide-niveaux">Un niveau par ligne, dans l’ordre (plongée multiniveaux).</p>
+        <p class="aide" id="aide-niveaux">Une phase par ligne, dans l’ordre : profondeur de la phase et temps passé à cette profondeur.</p>
         <div class="niveaux" id="niveaux" role="group" aria-describedby="aide-niveaux"></div>
         <button type="button" class="bouton secondaire" id="ajouter-niveau">
-          <span aria-hidden="true">＋</span> Ajouter un niveau
+          <span aria-hidden="true">＋</span> Ajouter une phase
         </button>
 
         <div class="champ-ligne">
@@ -118,15 +118,15 @@
           </div>
           <div class="champ-ligne">
             <div class="champ">
-              <label for="f-gfBas">GF bas <span class="unite">%</span></label>
+              <label for="f-gfBas"><abbr title="Facteur de gradient">GF</abbr> bas <span class="unite">%</span></label>
               <input id="f-gfBas" data-cle="gfBas" type="text" inputmode="numeric" autocomplete="off">
             </div>
             <div class="champ">
-              <label for="f-gfHaut">GF haut <span class="unite">%</span></label>
+              <label for="f-gfHaut"><abbr title="Facteur de gradient">GF</abbr> haut <span class="unite">%</span></label>
               <input id="f-gfHaut" data-cle="gfHaut" type="text" inputmode="numeric" autocomplete="off">
             </div>
           </div>
-          <p class="aide">Plus les GF sont bas, plus la remontée est prudente (paliers plus profonds et plus longs). 100/100 = modèle de Bühlmann sans marge.</p>
+          <p class="aide">Plus les GF sont bas, plus la remontée est prudente (paliers plus profonds et plus longs). 100/100 = modèle de Bühlmann sans marge. <a href="#lexique-gf">Que signifie GF ?</a></p>
         </fieldset>
 
         <fieldset class="groupe">
@@ -141,7 +141,7 @@
               <input id="f-vitesseRemontee" data-cle="vitesseRemontee" type="text" inputmode="decimal" autocomplete="off">
             </div>
           </div>
-          <label class="case"><input type="checkbox" id="f-dureeInclutDescente" data-cle="dureeInclutDescente"> <span>La durée du 1er niveau inclut la descente <span class="aide-inline">(convention française)</span></span></label>
+          <label class="case"><input type="checkbox" id="f-dureeInclutDescente" data-cle="dureeInclutDescente"> <span>La durée de la 1<sup>re</sup> phase inclut la descente <span class="aide-inline">(convention française)</span></span></label>
           <div class="champ" role="radiogroup" aria-labelledby="titre-dernier">
             <span class="etiquette" id="titre-dernier">Dernier palier</span>
             <div class="segments">
@@ -166,11 +166,11 @@
           <legend>Oxygène et gaz de déco</legend>
           <div class="champ-ligne">
             <div class="champ">
-              <label for="f-ppo2Max">PpO₂ max fond <span class="unite">bar</span></label>
+              <label for="f-ppo2Max"><abbr title="Pression partielle d’oxygène">PpO₂</abbr> max fond <span class="unite">bar</span></label>
               <input id="f-ppo2Max" data-cle="ppo2Max" type="text" inputmode="decimal" autocomplete="off">
             </div>
             <div class="champ">
-              <label for="f-ppo2MaxDeco">PpO₂ max paliers <span class="unite">bar</span></label>
+              <label for="f-ppo2MaxDeco"><abbr title="Pression partielle d’oxygène">PpO₂</abbr> max paliers <span class="unite">bar</span></label>
               <input id="f-ppo2MaxDeco" data-cle="ppo2MaxDeco" type="text" inputmode="decimal" autocomplete="off">
             </div>
           </div>
@@ -313,6 +313,34 @@
       </div>
     </section>
   </main>
+
+  <section class="lexique" id="lexique" aria-labelledby="lexique-titre">
+    <h2 id="lexique-titre">Lexique des sigles</h2>
+    <dl>
+      <div id="lexique-gf"><dt><abbr>GF</abbr> — facteurs de gradient <span class="vo">(<i lang="en">Gradient Factors</i>, Erik Baker)</span></dt>
+        <dd>Marge de sécurité ajoutée au modèle de Bühlmann : on n’autorise qu’un pourcentage de la quantité d’azote maximale tolérée par chaque compartiment (sa <a href="#lexique-mvalue">M-value</a>).
+          <strong>GF bas</strong> s’applique au premier palier et fixe sa profondeur : plus il est bas, plus on s’arrête profond.
+          <strong>GF haut</strong> s’applique à l’arrivée en surface et fixe la durée des derniers paliers : plus il est bas, plus ils sont longs.
+          100/100 = Bühlmann sans marge ; 40/85 = réglage courant ; 30/70 = prudent.</dd></div>
+      <div id="lexique-cns"><dt><abbr>CNS</abbr> — toxicité de l’oxygène pour le système nerveux central <span class="vo">(<i lang="en">Central Nervous System</i>)</span></dt>
+        <dd>Part de la limite d’exposition à l’oxygène (tables NOAA) déjà « consommée », selon la <a href="#lexique-ppo2">PpO₂</a> respirée et la durée. 100 % = limite à ne jamais atteindre ; on reste en pratique sous 80 %. Ce pourcentage diminue de moitié environ toutes les 90 min en surface.</dd></div>
+      <div id="lexique-otu"><dt><abbr>OTU</abbr> — unité de toxicité de l’oxygène <span class="vo">(<i lang="en">Oxygen Toxicity Unit</i>)</span></dt>
+        <dd>Mesure la fatigue des poumons due à l’oxygène quand la PpO₂ dépasse 0,5 bar. 1 OTU = 1 minute d’oxygène pur à 1 bar. Repères usuels : au plus 850 OTU sur une seule journée, environ 300 par jour sur plusieurs jours.</dd></div>
+      <div id="lexique-ndl"><dt><abbr>NDL</abbr> — limite sans palier <span class="vo">(<i lang="en">No Decompression Limit</i>)</span></dt>
+        <dd>Temps qu’on peut encore passer à la profondeur avant de devoir faire des paliers obligatoires.</dd></div>
+      <div id="lexique-dtr"><dt><abbr>DTR</abbr> — durée totale de remontée</dt>
+        <dd>Temps entre le départ du fond et l’arrivée en surface, paliers compris.</dd></div>
+      <div id="lexique-mod"><dt><abbr>MOD</abbr> — profondeur maximale d’utilisation <span class="vo">(<i lang="en">Maximum Operating Depth</i>)</span></dt>
+        <dd>Profondeur à laquelle la PpO₂ d’un mélange atteint la limite choisie (1,4 bar par défaut au fond). Plus le mélange est riche en oxygène, moins on peut descendre.</dd></div>
+      <div id="lexique-ppo2"><dt><abbr>PpO₂</abbr> — pression partielle d’oxygène</dt>
+        <dd>Fraction d’oxygène du mélange × pression absolue. Exemple : air (21 %) à 30 m en mer ≈ 0,21 × 4 bar = 0,84 bar. Au-delà de 1,4 à 1,6 bar, risque de convulsions (accident hyperoxique).</dd></div>
+      <div id="lexique-mvalue"><dt>M-value</dt>
+        <dd>Pression d’azote maximale qu’un compartiment peut tolérer à une pression ambiante donnée, selon Bühlmann. Le tableau peut afficher la charge de chaque compartiment en % de cette valeur.</dd></div>
+    </dl>
+    <p class="aide">Pour aller plus loin (en ligne) :
+      <a href="https://fr.wikipedia.org/wiki/Toxicit%C3%A9_de_l%27oxyg%C3%A8ne" rel="noopener">Toxicité de l’oxygène (Wikipédia)</a> ·
+      <a href="https://en.wikipedia.org/wiki/B%C3%BChlmann_decompression_algorithm" rel="noopener">Bühlmann decompression algorithm (Wikipedia, en anglais)</a></p>
+  </section>
 
   <footer class="pied">
     <p>Modèle de <strong>Bühlmann ZHL-16C</strong> (A. A. Bühlmann) avec <strong>facteurs de gradient</strong> (E. Baker).

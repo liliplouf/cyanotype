@@ -244,9 +244,9 @@ function rendreNiveaux() {
     num.setAttribute('aria-hidden', 'true');
     ligne.append(
       num,
-      champTexte({ id: `f-niveaux-${i}-profondeur`, libelle: n.length > 1 ? `Profondeur ${i + 1}` : 'Profondeur', unite: 'm', valeur: l.profondeur, liste: 'niveaux', index: i, champ: 'profondeur' }),
-      champTexte({ id: `f-niveaux-${i}-duree`, libelle: n.length > 1 ? `Durée ${i + 1}` : 'Durée', unite: 'min', valeur: l.duree, liste: 'niveaux', index: i, champ: 'duree', mode: 'numeric' }),
-      boutonSupprimer(`Supprimer le niveau ${i + 1}`, n.length <= 1, () => {
+      champTexte({ id: `f-niveaux-${i}-profondeur`, libelle: `Prof. phase ${i + 1}`, unite: 'en m', valeur: l.profondeur, liste: 'niveaux', index: i, champ: 'profondeur' }),
+      champTexte({ id: `f-niveaux-${i}-duree`, libelle: `Durée phase ${i + 1}`, unite: 'en min', valeur: l.duree, liste: 'niveaux', index: i, champ: 'duree', mode: 'numeric' }),
+      boutonSupprimer(`Supprimer la phase ${i + 1}`, n.length <= 1, () => {
         n.splice(i, 1);
         rendreNiveaux();
         sauverFormulaire();
@@ -412,18 +412,36 @@ function calculer({ defiler }) {
   }
 }
 
+/** Sigle cliquable qui renvoie à sa définition dans le lexique (en bas de page). */
+function sigle(texte, ancre, titre) {
+  const a = document.createElement('a');
+  a.className = 'sigle';
+  a.href = `#lexique-${ancre}`;
+  const abbr = document.createElement('abbr');
+  abbr.title = titre;
+  abbr.textContent = texte;
+  a.append(abbr);
+  return a;
+}
+
+/** Remplit un élément avec du texte ou une liste de textes et de nœuds. */
+function remplir(el, contenu) {
+  if (Array.isArray(contenu)) el.append(...contenu);
+  else el.textContent = contenu;
+}
+
 function stat(dl, terme, valeur, detail, classe) {
   const div = document.createElement('div');
   div.className = `stat${classe ? ` ${classe}` : ''}`;
   const dt = document.createElement('dt');
-  dt.textContent = terme;
+  remplir(dt, terme);
   const dd = document.createElement('dd');
   dd.textContent = valeur;
   div.append(dt, dd);
   if (detail) {
     const p = document.createElement('dd');
     p.className = 'detail';
-    p.textContent = detail;
+    remplir(p, detail);
     div.append(p);
   }
   dl.append(div);
@@ -457,19 +475,19 @@ function rendreResume(res, params) {
 
   const dl = document.createElement('dl');
   dl.className = 'stats';
-  stat(dl, 'DTR', formatDuree(r.dtr, { arrondi: 'haut' }), 'durée totale de remontée');
+  stat(dl, [sigle('DTR', 'dtr', 'Durée totale de remontée')], formatDuree(r.dtr, { arrondi: 'haut' }), 'durée totale de remontée');
   stat(dl, 'Durée totale', formatDuree(r.dureeTotale, { arrondi: 'haut' }), 'de l’immersion à la sortie');
-  stat(dl, 'Prof. max', `${formatNombre(r.profondeurMax, r.profondeurMax % 1 ? 1 : 0)} m`, `MOD du gaz : ${formatNombre(r.mod, 0)} m`);
+  stat(dl, 'Prof. max', `${formatNombre(r.profondeurMax, r.profondeurMax % 1 ? 1 : 0)} m`, [sigle('MOD', 'mod', 'Profondeur maximale d’utilisation'), ` du gaz : ${formatNombre(r.mod, 0)} m`]);
   const ndlInconnue = r.ndl === null || r.ndl === undefined;
   const ndlIllimitee = r.ndlIllimite || (!ndlInconnue && r.ndl >= 999);
-  stat(dl, 'Sans palier (NDL)', ndlInconnue ? 'dépassée' : ndlIllimitee ? 'illimitée' : formatDuree(r.ndl),
-    ndlInconnue ? 'déjà en décompression au début du dernier niveau' : 'disponible au début du dernier niveau');
+  stat(dl, ['Sans palier (', sigle('NDL', 'ndl', 'Limite sans palier'), ')'], ndlInconnue ? 'dépassée' : ndlIllimitee ? 'illimitée' : formatDuree(r.ndl),
+    ndlInconnue ? 'déjà en décompression au début de la dernière phase' : 'disponible au début de la dernière phase');
   const desat = formatDuree(r.desaturation, { arrondi: 'haut' });
   stat(dl, 'Désaturation', r.desaturationPlafonnee ? `> ${desat}` : desat, 'après la sortie');
   const avion = presentationAvion(r, { successive: Boolean(params.plongeePrecedente) });
   stat(dl, 'Avion / col', `≥ ${avion.valeur}`, avion.detail);
-  stat(dl, 'CNS', `${formatNombre(r.cns, r.cns < 10 ? 1 : 0)}\u202f%`,
-    `OTU : ${formatNombre(r.otu)}${r.cnsResiduel ? ` · dont ${formatNombre(r.cnsResiduel, 1)}\u202f% résiduel` : ''}`);
+  stat(dl, [sigle('CNS', 'cns', 'Toxicité de l’oxygène pour le système nerveux central')], `${formatNombre(r.cns, r.cns < 10 ? 1 : 0)}\u202f%`,
+    [sigle('OTU', 'otu', 'Unité de toxicité de l’oxygène (poumons)'), ` : ${formatNombre(r.otu)}${r.cnsResiduel ? ` · dont ${formatNombre(r.cnsResiduel, 1)}\u202f% de CNS résiduel` : ''}`]);
   if (r.consommation) {
     const c = r.consommation;
     const deco = (c.parGaz || []).slice(1).filter((g) => g && g.litres > 0) // parGaz[0] = gaz fond (trié par le moteur)

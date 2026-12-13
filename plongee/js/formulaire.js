@@ -139,10 +139,10 @@ export function construireParams(etat) {
 
   // Niveaux
   const niveaux = [];
-  if (!e.niveaux.length) err('niveaux', 'Ajoutez au moins un niveau.');
+  if (!e.niveaux.length) err('niveaux', 'Ajoutez au moins une phase.');
   e.niveaux.forEach((l, i) => {
-    const profondeur = nombre(`niveaux.${i}.profondeur`, l.profondeur, { min: 1, max: 100, nom: `Niveau ${i + 1}, profondeur (m)` });
-    const duree = nombre(`niveaux.${i}.duree`, l.duree, { min: 1, max: 300, nom: `Niveau ${i + 1}, durée (min)` });
+    const profondeur = nombre(`niveaux.${i}.profondeur`, l.profondeur, { min: 1, max: 100, nom: `Phase ${i + 1}, profondeur (m)` });
+    const duree = nombre(`niveaux.${i}.duree`, l.duree, { min: 1, max: 300, nom: `Phase ${i + 1}, durée (min)` });
     if (profondeur !== undefined && duree !== undefined) niveaux.push({ profondeur, duree });
   });
 
