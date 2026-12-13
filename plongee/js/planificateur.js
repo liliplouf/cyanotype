@@ -170,13 +170,13 @@ function validerO2(o2, libelle, erreurs) {
 
 function validerNiveaux(niveaux, prefixe, p, erreurs) {
   if (!niveaux.length) {
-    erreurs.push(`${prefixe}ajoutez au moins un niveau (profondeur et durée).`);
+    erreurs.push(`${prefixe}ajoutez au moins une phase (profondeur et durée).`);
     return;
   }
   const vitessesOk = p.vitesseDescente > 0 && p.vitesseRemontee > 0;
   let prec = 0;
   niveaux.forEach((n, i) => {
-    const lib = `${prefixe}niveau ${i + 1}`;
+    const lib = `${prefixe}phase ${i + 1}`;
     let profOk = false;
     if (!fini(n.profondeur)) erreurs.push(`${majuscule(lib)} : profondeur manquante ou invalide.`);
     else if (n.profondeur <= 0) erreurs.push(`${majuscule(lib)} : la profondeur doit être positive (reçu ${fmt(n.profondeur)} m).`);
@@ -193,7 +193,7 @@ function validerNiveaux(niveaux, prefixe, p, erreurs) {
       if (n.duree + 1e-9 < transit) {
         erreurs.push(
           `${majuscule(lib)} : la durée (${fmt(n.duree)} min) est plus courte que le trajet pour atteindre ` +
-            `${fmt(n.profondeur)} m (${fmt(transit)} min) ; la durée est comptée depuis ${i === 0 ? "l'immersion" : 'la fin du niveau précédent'}.`,
+            `${fmt(n.profondeur)} m (${fmt(transit)} min) ; la durée est comptée depuis ${i === 0 ? "l'immersion" : 'la fin de la phase précédente'}.`,
         );
       }
     }
@@ -510,12 +510,12 @@ function simulerPlongee(Tinit, niveaux, gazFond, ctx, avecNdl) {
       transit = Math.abs(D - d) / (D > d ? ctx.vD : ctx.vR);
       const type = i === 0 ? 'descente' : 'transition';
       ajouter(type, D, transit);
-      evt(i === 0 ? 'Fin de descente' : `Arrivée au niveau ${i + 1} (${fmt(D)} m)`, type);
+      evt(i === 0 ? 'Fin de descente' : `Arrivée à la phase ${i + 1} (${fmt(D)} m)`, type);
     }
     const auNiveau = Math.max(0, ctx.inclut ? niv.duree - transit : niv.duree);
     if (avecNdl && i === N - 1) ({ ndl, illimite: ndlIllimite } = calculerNdl(T, D, g, ctx));
     ajouter('fond', D, auNiveau, { niveau: i + 1, multi: N > 1 });
-    const fin = N > 1 ? `Fin du niveau ${i + 1} (${fmt(D)} m)` : 'Fin du fond';
+    const fin = N > 1 ? `Fin de la phase ${i + 1} (${fmt(D)} m)` : 'Fin du fond';
     evt(i === N - 1 ? `${fin} — début de la remontée` : fin, 'fond');
   });
 
@@ -589,7 +589,7 @@ function libellePhase(s) {
     case 'transition':
       return `Transition vers ${fmt(s.d1)} m`;
     case 'fond':
-      return s.multi ? `Niveau ${s.niveau} à ${fmt(s.d0)} m` : `Fond à ${fmt(s.d0)} m`;
+      return s.multi ? `Phase ${s.niveau} à ${fmt(s.d0)} m` : `Fond à ${fmt(s.d0)} m`;
     case 'remontee':
       return s.d1 > 1e-9 ? `Remontée vers ${fmt(s.d1)} m` : 'Remontée vers la surface';
     case 'palier':

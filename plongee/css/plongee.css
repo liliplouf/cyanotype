@@ -550,6 +550,30 @@ svg.profil { display: block; width: 100%; height: auto; }
 .profil-plafond { fill: none; stroke: var(--graph-plafond); stroke-width: 1.6; stroke-dasharray: 5 3; }
 .etiquette-palier { font-weight: 700; fill: var(--encre); font-size: 11px; }
 
+/* --- Lexique des sigles --------------------------------------------------------------- */
+
+abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+a.sigle { color: inherit; text-decoration: none; }
+a.sigle abbr { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+a.sigle:hover abbr, a.sigle:focus-visible abbr { text-decoration-style: solid; }
+.lexique {
+  max-width: 1240px; margin: 8px auto 0;
+  padding: 18px var(--gouttiere) 10px;
+}
+.lexique h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.lexique dl { margin: 0; display: grid; gap: 10px; }
+@media (min-width: 980px) { .lexique dl { grid-template-columns: 1fr 1fr; } }
+.lexique dl > div {
+  background: var(--carte); border: 1px solid var(--bordure); border-radius: var(--rayon);
+  padding: 10px 14px; scroll-margin-top: 12px;
+}
+.lexique dl > div:target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.lexique dt { font-weight: 700; margin-bottom: 4px; }
+.lexique dt abbr { text-decoration: none; }
+.lexique .vo { font-weight: 400; color: var(--attenue); font-size: .9em; }
+.lexique dd { margin: 0; font-size: .92rem; line-height: 1.5; }
+.lexique .aide a { display: inline-block; padding: 6px 0; }
+
 /* --- Pied ---------------------------------------------------------------------------------- */
 
 .pied {

@@ -269,7 +269,7 @@ test('erreurs de validation en français', () => {
     [seul(30, 1), /plus courte que le trajet/],
     [{ gaz: { o2: 1.3 } }, /fraction d'oxygène/],
     [{ gaz: { o2: 0.12 } }, /hypoxique/],
-    [{ niveaux: [] }, /au moins un niveau/],
+    [{ niveaux: [] }, /au moins une phase/],
     [{ gfBas: 90, gfHaut: 70 }, /GF bas ne peut pas dépasser/],
     [{ altitude: 9000 }, /Altitude invalide/],
     [{ eau: 'lac' }, /Type d'eau/],
