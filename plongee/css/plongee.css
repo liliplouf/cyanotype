@@ -260,6 +260,20 @@ input[aria-invalid="true"] { border-color: var(--danger-bord); border-width: 2px
 }
 .ligne-gaz .num-niveau { font-size: .8rem; }
 .aide-gaz { grid-column: 2 / -1; margin-top: -2px; }
+
+/* Plongées successives */
+.successives { display: contents; }
+.plongee-successive { border-left: 4px solid var(--accent); }
+.plongee-successive > .champ-ligne { align-items: end; }
+.actions-plongee { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.supprimer-plongee { color: var(--attenue); }
+.ajout-plongee .aide { margin: 8px 0 0; }
+.journee { padding: 12px 16px 4px; border-bottom: 1px solid var(--bordure); }
+.journee-titre { margin: 0 0 6px; font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--attenue); }
+.journee ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.journee li { line-height: 1.4; }
+.journee-paliers { font-weight: 600; }
+.journee-detail { display: block; color: var(--attenue); font-size: .88rem; }
 .gaz-deco { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 
 /* Boutons */

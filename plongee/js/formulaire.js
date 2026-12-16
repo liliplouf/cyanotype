@@ -3,6 +3,10 @@
 // en localStorage), `construireParams` le convertit en `params` pour planifier() et renvoie
 // les erreurs de saisie rattachées à leur champ.
 
+/** Nombre maximal de phases par plongée, et de plongées successives après la première. */
+export const MAX_PHASES = 40;
+export const MAX_SUCCESSIVES = 5;
+
 export const PRESETS_GF = [
   { id: '100/100', bas: 100, haut: 100, libelle: '100/100 — Bühlmann pur' },
   { id: '50/80', bas: 50, haut: 80, libelle: '50/80' },
@@ -33,11 +37,8 @@ export const ETAT_DEFAUT = Object.freeze({
   gazDeco: [],
   ppo2Max: '1.4',
   ppo2MaxDeco: '1.6',
-  successive: false,
-  precProfondeur: '20',
-  precDuree: '30',
-  precO2: '21',
-  intervalle: '120',
+  // Plongées successives (2e, 3e… plongée de la journée), chacune précédée de son intervalle de surface.
+  successives: [],
   acclim: false,
   altitudeOrigine: '0',
   heuresDepuisArrivee: '2',
@@ -61,13 +62,22 @@ export function fusionnerEtat(sauve) {
     if (v === undefined || v === null) continue;
     if (k === 'niveaux' || k === 'gazDeco') {
       if (!Array.isArray(v)) continue;
-      const lignes = v
-        .filter((l) => l && typeof l === 'object')
-        .slice(0, k === 'niveaux' ? 8 : 3)
-        .map((l) => (k === 'niveaux'
-          ? { profondeur: String(l.profondeur ?? ''), duree: String(l.duree ?? '') }
-          : { o2: String(l.o2 ?? ''), profondeur: String(l.profondeur ?? '') }));
+      const lignes = k === 'niveaux'
+        ? lignesPhases(v)
+        : v.filter((l) => l && typeof l === 'object').slice(0, 3)
+          .map((l) => ({ o2: String(l.o2 ?? ''), profondeur: String(l.profondeur ?? '') }));
       if (k === 'gazDeco' || lignes.length) e[k] = lignes;
+    } else if (k === 'successives') {
+      if (!Array.isArray(v)) continue;
+      e.successives = v
+        .filter((d) => d && typeof d === 'object' && Array.isArray(d.niveaux))
+        .slice(0, MAX_SUCCESSIVES)
+        .map((d) => ({
+          intervalle: String(d.intervalle ?? ''),
+          o2: String(d.o2 ?? '21'),
+          niveaux: lignesPhases(d.niveaux),
+        }))
+        .filter((d) => d.niveaux.length);
     } else if (k === 'conso') {
       if (typeof v !== 'object') continue;
       for (const c of Object.keys(def)) if (v[c] !== undefined && v[c] !== null) e.conso[c] = String(v[c]);
@@ -78,6 +88,20 @@ export function fusionnerEtat(sauve) {
     }
   }
   return e;
+}
+
+/** Lignes de phases mémorisées → chaînes, au plus MAX_PHASES. */
+function lignesPhases(v) {
+  return v
+    .filter((l) => l && typeof l === 'object')
+    .slice(0, MAX_PHASES)
+    .map((l) => ({ profondeur: String(l.profondeur ?? ''), duree: String(l.duree ?? '') }));
+}
+
+/** Nouvelle plongée successive : intervalle de 2 h, même gaz que la 1re plongée, une phase vide. */
+export function nouvelleSuccessive(e) {
+  const o2 = e.gazType === 'nitrox' && lireNombre(e.o2) >= 22 ? String(lireNombre(e.o2)) : '21';
+  return { intervalle: '120', o2, niveaux: [{ profondeur: '', duree: '' }] };
 }
 
 /**
@@ -137,14 +161,20 @@ export function construireParams(etat) {
     return v;
   };
 
-  // Niveaux
-  const niveaux = [];
-  if (!e.niveaux.length) err('niveaux', 'Ajoutez au moins une phase.');
-  e.niveaux.forEach((l, i) => {
-    const profondeur = nombre(`niveaux.${i}.profondeur`, l.profondeur, { min: 1, max: 100, nom: `Phase ${i + 1}, profondeur (m)` });
-    const duree = nombre(`niveaux.${i}.duree`, l.duree, { min: 1, max: 300, nom: `Phase ${i + 1}, durée (min)` });
-    if (profondeur !== undefined && duree !== undefined) niveaux.push({ profondeur, duree });
-  });
+  // Phases d'une plongée (cle : chemin de la liste dans l'état, ex. 'niveaux' ou 'successives.0.niveaux')
+  const multi = e.successives.length > 0;
+  const lirePhases = (lignes, cle, numero) => {
+    const res = [];
+    const quelle = multi ? `Plongée ${numero}, phase` : 'Phase';
+    if (!lignes.length) err(cle, multi ? `Plongée ${numero} : ajoutez au moins une phase.` : 'Ajoutez au moins une phase.');
+    lignes.forEach((l, i) => {
+      const profondeur = nombre(`${cle}.${i}.profondeur`, l.profondeur, { min: 1, max: 100, nom: `${quelle} ${i + 1}, profondeur (m)` });
+      const duree = nombre(`${cle}.${i}.duree`, l.duree, { min: 1, max: 300, nom: `${quelle} ${i + 1}, durée (min)` });
+      if (profondeur !== undefined && duree !== undefined) res.push({ profondeur, duree });
+    });
+    return res;
+  };
+  const niveaux = lirePhases(e.niveaux, 'niveaux', 1);
 
   // Gaz fond
   let o2 = 0.21;
@@ -197,16 +227,21 @@ export function construireParams(etat) {
     if (pct !== undefined && prof !== undefined) gazDeco.push({ o2: pct / 100, profondeurBascule: prof });
   });
 
-  let plongeePrecedente = null;
-  if (e.successive) {
-    const profondeur = nombre('precProfondeur', e.precProfondeur, { min: 1, max: 100, nom: 'Plongée précédente, profondeur (m)' });
-    const duree = nombre('precDuree', e.precDuree, { min: 1, max: 300, nom: 'Plongée précédente, durée (min)' });
-    const pct = nombre('precO2', e.precO2, { min: 21, max: 100, nom: 'Plongée précédente, oxygène (%)' });
-    const intervalle = nombre('intervalle', e.intervalle, { min: 1, max: 2880, nom: 'Intervalle de surface (min)' });
-    if ([profondeur, duree, pct, intervalle].every((v) => v !== undefined)) {
-      plongeePrecedente = { niveaux: [{ profondeur, duree }], gaz: { o2: pct / 100 }, intervalle };
-    }
-  }
+  // Plongées successives : la dernière est la plongée « courante » (résumé détaillé), les
+  // précédentes sont simulées avant elle, chacune suivie de l'intervalle de surface saisi
+  // dans la plongée qui la suit.
+  const plongees = [{ niveaux, o2 }];
+  e.successives.forEach((d, k) => {
+    const n = k + 2;
+    const intervalle = nombre(`successives.${k}.intervalle`, d.intervalle, { min: 1, max: 2880, nom: `Plongée ${n}, intervalle de surface avant (min)` });
+    const pct = nombre(`successives.${k}.o2`, d.o2, { min: 21, max: 100, nom: `Plongée ${n}, oxygène du gaz (%)` });
+    const phases = lirePhases(d.niveaux, `successives.${k}.niveaux`, n);
+    plongees.push({ niveaux: phases, o2: pct === undefined ? 0.21 : pct / 100, intervalle });
+  });
+  const courante = plongees[plongees.length - 1];
+  const plongeesPrecedentes = plongees.slice(0, -1).map((d, j) => ({
+    niveaux: d.niveaux, gaz: { o2: d.o2 }, intervalle: plongees[j + 1].intervalle,
+  }));
 
   let acclimatation = null;
   if (e.acclim) {
@@ -221,9 +256,9 @@ export function construireParams(etat) {
   return {
     erreurs,
     params: {
-      niveaux,
+      niveaux: courante.niveaux,
       dureeInclutDescente: !!e.dureeInclutDescente,
-      gaz: { o2 },
+      gaz: { o2: courante.o2 },
       gazDeco,
       altitude,
       eau: e.eau === 'douce' ? 'douce' : 'mer',
@@ -237,7 +272,7 @@ export function construireParams(etat) {
       ppo2Max,
       ppo2MaxDeco,
       desatThreshold: seuil / 100,
-      plongeePrecedente,
+      plongeesPrecedentes,
       acclimatation,
       consommation,
     },

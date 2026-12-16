@@ -363,3 +363,44 @@ test('rapidité : une plongée typique avec désaturation est calculée en moins
   const moyenne = (performance.now() - t0) / n;
   assert.ok(moyenne < 50, `${moyenne.toFixed(1)} ms`);
 });
+
+test('suite de plongées : tissus enchaînés, paliers de chaque plongée, temps négatifs', () => {
+  const d1 = { niveaux: [{ profondeur: 35, duree: 25 }], gaz: { o2: 0.21 }, intervalle: 90 };
+  const d2 = { niveaux: [{ profondeur: 30, duree: 20 }], gaz: { o2: 0.21 }, intervalle: 120 };
+  const trois = plan(seul(25, 30, { plongeesPrecedentes: [d1, d2] }));
+  assert.equal(trois.plongeesPrecedentes.length, 2);
+  assert.deepEqual(trois.plongeesPrecedentes.map((x) => x.numero), [1, 2]);
+  // Enchaînement : la 2e plongée calculée seule après la 1re donne les mêmes paliers et la même sortie.
+  const deux = plan(seul(30, 20, { plongeesPrecedentes: [d1] }));
+  assert.deepEqual(trois.plongeesPrecedentes[1].paliers.map((x) => [x.profondeur, x.duree]), deux.paliers.map((x) => [x.profondeur, x.duree]));
+  const sortie2 = trois.tableau.find((l) => l.libelle === 'Plongée 2 — sortie');
+  const sortieRef = deux.tableau.find((l) => l.libelle === 'Plongée 2 — sortie');
+  sortie2.pN2.forEach((p, i) => assert.ok(Math.abs(p - sortieRef.pN2[i]) < 1e-4, `C${i + 1}`));
+  // Temps : la 2e plongée sort 120 min avant l'immersion de la 3e ; la 1re la précède de 90 min.
+  assert.ok(Math.abs(trois.plongeesPrecedentes[1].sortie + 120) < 1e-6);
+  assert.ok(Math.abs(trois.plongeesPrecedentes[0].sortie + 90 - trois.plongeesPrecedentes[1].debut) < 1e-6);
+  assert.equal(trois.echantillons[0].t, trois.plongeesPrecedentes[0].debut);
+  assert.ok(trois.echantillons.length <= 2000);
+  // Compatibilité : plongeePrecedente = la plus récente.
+  assert.equal(trois.plongeePrecedente.numero, 2);
+  // La 3e plongée est plus pénalisante que seule.
+  const seule = plan(seul(25, 30));
+  assert.ok(trois.resume.dtr >= seule.resume.dtr);
+  assert.ok(trois.tableau.some((l) => l.libelle === 'Plongée 3 — immersion (état initial)'));
+});
+
+test('jusqu’à 40 phases par plongée ; au-delà, erreur', () => {
+  const phases = (n) => Array.from({ length: n }, (_, i) => ({ profondeur: 20 - (i % 10), duree: 3 }));
+  const r = planifier(seul(20, 3, { niveaux: phases(40) }));
+  assert.equal(r.ok, true, r.erreurs.join(' '));
+  assert.ok(r.echantillons.length <= 2000);
+  const trop = planifier(seul(20, 3, { niveaux: phases(41) }));
+  assert.equal(trop.ok, false);
+  assert.match(trop.erreurs.join(' '), /40 phases au maximum/);
+  const journee = planifier(seul(20, 3, {
+    niveaux: phases(40),
+    plongeesPrecedentes: Array.from({ length: 5 }, () => ({ niveaux: phases(40), intervalle: 60 })),
+  }));
+  assert.equal(journee.ok, true, journee.erreurs.join(' '));
+  assert.ok(journee.echantillons.length <= 2000);
+});

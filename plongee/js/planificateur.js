@@ -71,6 +71,10 @@ export const PRESSION_CABINE = 0.75;
 const MAX_ECHANTILLONS = 2000;
 const MAX_MINUTES_PALIERS = 1500;
 const PROFONDEUR_LIMITE = 120;
+/** Nombre maximal de phases par plongée. */
+export const MAX_PHASES = 40;
+/** Nombre maximal de plongées précédentes (plongées successives de la journée). */
+export const MAX_PLONGEES_PRECEDENTES = 5;
 /**
  * Tolérance (bar) sur la PpO2 maximale aux paliers pour la bascule de gaz : l'O2 pur à 6 m
  * en eau de mer donne 1,616 bar ; l'usage courant (O2 à 6 m, Nx50 à 21 m) reste ainsi possible.
@@ -108,11 +112,24 @@ function normaliserNiveaux(v) {
   return Array.isArray(v) ? v.map((n) => ({ profondeur: num(n?.profondeur), duree: num(n?.duree) })) : [];
 }
 
+/** Plongées précédentes : `plongeesPrecedentes` (liste chronologique) ou l'ancien `plongeePrecedente` (une seule). */
+function normaliserPrecedentes(p) {
+  const liste = Array.isArray(p.plongeesPrecedentes)
+    ? p.plongeesPrecedentes
+    : p.plongeePrecedente ? [p.plongeePrecedente] : [];
+  return liste
+    .filter((pp) => pp && typeof pp === 'object')
+    .map((pp) => ({
+      niveaux: normaliserNiveaux(pp.niveaux),
+      gaz: { o2: num(val(pp.gaz?.o2, FO2_AIR)) },
+      intervalle: num(pp.intervalle),
+    }));
+}
+
 function normaliser(params) {
   const p = params && typeof params === 'object' ? params : {};
   const d = PARAMETRES_DEFAUT;
   const s = p.safetyStop ?? {};
-  const pp = p.plongeePrecedente;
   const ac = p.acclimatation;
   const co = p.consommation;
   return {
@@ -144,13 +161,7 @@ function normaliser(params) {
     ppo2Max: num(val(p.ppo2Max, d.ppo2Max)),
     ppo2MaxDeco: num(val(p.ppo2MaxDeco, d.ppo2MaxDeco)),
     desatThreshold: num(val(p.desatThreshold, d.desatThreshold)),
-    plongeePrecedente: pp
-      ? {
-          niveaux: normaliserNiveaux(pp.niveaux),
-          gaz: { o2: num(val(pp.gaz?.o2, FO2_AIR)) },
-          intervalle: num(pp.intervalle),
-        }
-      : null,
+    plongeesPrecedentes: normaliserPrecedentes(p),
     acclimatation: ac
       ? { altitudeOrigine: num(val(ac.altitudeOrigine, 0)), heuresDepuisArrivee: num(ac.heuresDepuisArrivee) }
       : null,
@@ -170,7 +181,11 @@ function validerO2(o2, libelle, erreurs) {
 
 function validerNiveaux(niveaux, prefixe, p, erreurs) {
   if (!niveaux.length) {
-    erreurs.push(`${prefixe}ajoutez au moins une phase (profondeur et durée).`);
+    erreurs.push(`${majuscule(prefixe)}ajoutez au moins une phase (profondeur et durée).`);
+    return;
+  }
+  if (niveaux.length > MAX_PHASES) {
+    erreurs.push(`${majuscule(prefixe)}${MAX_PHASES} phases au maximum par plongée (reçu ${niveaux.length}).`);
     return;
   }
   const vitessesOk = p.vitesseDescente > 0 && p.vitesseRemontee > 0;
@@ -207,7 +222,8 @@ const majuscule = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function valider(p) {
   const e = [];
-  validerNiveaux(p.niveaux, '', p, e);
+  const K = p.plongeesPrecedentes.length;
+  validerNiveaux(p.niveaux, K ? `plongée ${K + 1}, ` : '', p, e);
   validerO2(p.gaz.o2, 'Gaz', e);
   p.gazDeco.forEach((g, i) => {
     validerO2(g.o2, `Gaz de déco ${i + 1}`, e);
@@ -240,12 +256,15 @@ function valider(p) {
     e.push('PpO2 maximale aux paliers invalide : entre 0,5 et 2 bar.');
   if (!fini(p.desatThreshold) || p.desatThreshold <= 0 || p.desatThreshold >= 1)
     e.push('Seuil de désaturation invalide : il doit être compris entre 0 et 1 (0,02 = 2 %).');
-  if (p.plongeePrecedente) {
-    const pp = p.plongeePrecedente;
-    validerNiveaux(pp.niveaux, 'plongée précédente, ', p, e);
-    validerO2(pp.gaz.o2, 'Plongée précédente, gaz', e);
-    if (!fini(pp.intervalle) || pp.intervalle < 0)
-      e.push("Plongée précédente : l'intervalle de surface doit être positif ou nul (en minutes).");
+  if (K > MAX_PLONGEES_PRECEDENTES) {
+    e.push(`${MAX_PLONGEES_PRECEDENTES + 1} plongées au maximum dans la même simulation (reçu ${K + 1}).`);
+  } else {
+    p.plongeesPrecedentes.forEach((pp, k) => {
+      validerNiveaux(pp.niveaux, `plongée ${k + 1}, `, p, e);
+      validerO2(pp.gaz.o2, `Plongée ${k + 1}, gaz`, e);
+      if (!fini(pp.intervalle) || pp.intervalle < 0)
+        e.push(`Plongée ${k + 1} : l'intervalle de surface qui la suit doit être positif ou nul (en minutes).`);
+    });
   }
   if (p.acclimatation) {
     const a = p.acclimatation;
@@ -673,53 +692,82 @@ function calculer(p) {
   const plongees = [];
   let cnsResiduel = 0;
   let otuPrecedente = 0;
-  let precedente = null;
-  if (p.plongeePrecedente) {
-    const pp = p.plongeePrecedente;
-    const simP = simulerPlongee(T, pp.niveaux, gazDe(pp.gaz.o2), ctx, false);
-    decaler(simP, -(simP.tSortie + pp.intervalle));
-    segments.push(...simP.segs);
-    const debutP = simP.evts[0];
-    const sortieP = simP.evts[simP.evts.length - 1];
-    evenements.push(
-      { ...debutP, libelle: 'Plongée précédente — début' },
-      { ...sortieP, libelle: 'Plongée précédente — sortie' },
-    );
-    plongees.push(simP);
-    const ox = oxygeneSegments(simP.segs, ctx);
-    cnsResiduel = decroissanceCNS(ox.cns, pp.intervalle);
-    otuPrecedente = ox.otu;
-    if (pp.intervalle > 0) {
-      segments.push({ type: 'surface', t0: simP.tSortie, t1: 0, d0: 0, d1: 0, gaz: AIR, tissus0: simP.tissus, intervalle: true });
+  const precedentes = [];
+  const K = p.plongeesPrecedentes.length;
+  if (K) {
+    // 1) Simulation dans l'ordre (chaque plongée en temps local, départ à 0), tissus enchaînés.
+    const simsP = [];
+    for (const pp of p.plongeesPrecedentes) {
+      const simP = simulerPlongee(T, pp.niveaux, gazDe(pp.gaz.o2), ctx, false);
+      simsP.push(simP);
+      T = haldaneTous(simP.tissus, ctx.eqN2, pp.intervalle);
     }
-    T = haldaneTous(simP.tissus, ctx.eqN2, pp.intervalle);
-    precedente = {
-      debut: arr(simP.t0, 3),
-      sortie: arr(simP.tSortie, 3),
-      intervalle: pp.intervalle,
-      profondeurMax: simP.profMax,
-      paliersObligatoires: simP.deco,
-      paliers: simP.paliers.map((x) => ({ ...x, debut: arr(x.debut, 3) })),
-      phases: construirePhases(simP.segs),
-      cns: arr(ox.cns, 1),
-      otu: Math.round(ox.otu),
-    };
+    // 2) Recalage des temps : la plongée courante commence à t = 0, les précédentes ont des t négatifs.
+    let debut = -simsP.reduce((a, sp, k) => a + sp.tSortie + p.plongeesPrecedentes[k].intervalle, 0);
+    let cns = 0;
+    simsP.forEach((simP, k) => {
+      const pp = p.plongeesPrecedentes[k];
+      decaler(simP, debut);
+      segments.push(...simP.segs);
+      const prefixe = `Plongée ${k + 1} — `;
+      for (const ev of simP.evts) {
+        const lib = ev === simP.evts[0] ? 'immersion' : ev.libelle.charAt(0).toLowerCase() + ev.libelle.slice(1);
+        evenements.push({ ...ev, libelle: prefixe + lib });
+      }
+      plongees.push(simP);
+      const ox = oxygeneSegments(simP.segs, ctx);
+      cns = decroissanceCNS(cns + ox.cns, pp.intervalle);
+      otuPrecedente += ox.otu;
+      if (pp.intervalle > 0) {
+        segments.push({
+          type: 'surface', t0: simP.tSortie, t1: simP.tSortie + pp.intervalle, d0: 0, d1: 0, gaz: AIR,
+          tissus0: simP.tissus, intervalle: true,
+        });
+      }
+      precedentes.push({
+        numero: k + 1,
+        debut: arr(simP.t0, 3),
+        sortie: arr(simP.tSortie, 3),
+        intervalle: pp.intervalle,
+        niveaux: pp.niveaux.map((n) => ({ ...n })),
+        gaz: gazDe(pp.gaz.o2).nom,
+        profondeurMax: simP.profMax,
+        dureeTotale: arr(simP.tSortie - simP.t0, 1),
+        dtr: arr(simP.tSortie - simP.tDebutRemontee, 1),
+        paliersObligatoires: simP.deco,
+        premierPalier: simP.deco ? simP.F : null,
+        paliers: simP.paliers.map((x) => ({ ...x, debut: arr(x.debut, 3) })),
+        phases: construirePhases(simP.segs),
+        cns: arr(ox.cns, 1),
+        otu: Math.round(ox.otu),
+      });
+      if (pp.intervalle < 10)
+        alerte('attention', `Intervalle de surface de ${fmt(pp.intervalle)} min après la plongée ${k + 1} : beaucoup de procédures le traitent comme une seule plongée.`);
+      debut = simP.tSortie + pp.intervalle;
+    });
+    cnsResiduel = cns;
     const reste = tempsDesaturation(T, ctx.psurf, ctx.seuil);
     if (reste > 0) {
       alerte(
         'info',
-        `Plongée successive : azote résiduel de la plongée précédente (désaturation incomplète, encore ${fmtDuree(reste)} ` +
-          `nécessaires au moment de l'immersion) ; il est pris en compte.`,
+        `Plongée successive : azote résiduel ${K > 1 ? 'des plongées précédentes' : 'de la plongée précédente'} ` +
+          `(désaturation incomplète, encore ${fmtDuree(reste)} nécessaires au moment de l'immersion) ; il est pris en compte.`,
       );
     }
-    if (pp.intervalle < 10)
-      alerte('attention', "Intervalle de surface inférieur à 10 min : beaucoup de procédures le traitent comme une seule plongée.");
   }
+  const precedente = precedentes.length ? precedentes[precedentes.length - 1] : null;
 
   // Plongée courante.
   const sim = simulerPlongee(T, p.niveaux, gazFond, ctx, true);
   segments.push(...sim.segs);
-  evenements.push(...sim.evts);
+  if (K) {
+    for (const ev of sim.evts) {
+      const lib = ev === sim.evts[0] ? 'immersion (état initial)' : ev.libelle.charAt(0).toLowerCase() + ev.libelle.slice(1);
+      evenements.push({ ...ev, libelle: `Plongée ${K + 1} — ${lib}` });
+    }
+  } else {
+    evenements.push(...sim.evts);
+  }
   plongees.push(sim);
 
   // Surface après la sortie (Haldane exact).
@@ -785,8 +833,8 @@ function calculer(p) {
   const sousEau = segments.filter((s) => s.type !== 'surface');
   const dureeSousEau = sousEau.reduce((a, s) => a + (s.t1 - s.t0), 0);
   const nbSurf = 300;
-  const nbIntervalle = 150;
-  const budget = MAX_ECHANTILLONS - nbSurf - (p.plongeePrecedente ? nbIntervalle : 0) - sousEau.length - 40;
+  const nbIntervalle = K ? Math.max(40, Math.floor(450 / K)) : 0;
+  const budget = Math.max(200, MAX_ECHANTILLONS - nbSurf - nbIntervalle * K - sousEau.length - 40);
   const pas = Math.max(0.25, dureeSousEau / budget);
   const clesSurface = [...HEURES_SURFACE, desat, avion].filter((x) => x > 0 && x < dureeSurface);
   const echantillons = [];
@@ -957,8 +1005,8 @@ function calculer(p) {
   if (otu > 300) alerte('attention', `Toxicité pulmonaire : ${fmt(otu, 0)} OTU (> 300 par jour).`);
   if (desatPlafonnee) alerte('attention', 'Désaturation incomplète après 96 h de simulation.');
   const avionReco = recommandationAvion(avion, {
-    paliersObligatoires: sim.deco || Boolean(precedente?.paliersObligatoires),
-    plongeesMultiples: Boolean(p.plongeePrecedente),
+    paliersObligatoires: sim.deco || precedentes.some((x) => x.paliersObligatoires),
+    plongeesMultiples: K > 0,
   });
   alerte(
     'info',
@@ -1012,6 +1060,7 @@ function calculer(p) {
       consommation,
     },
     plongeePrecedente: precedente,
+    plongeesPrecedentes: precedentes,
   };
 }
 
@@ -1036,6 +1085,7 @@ export function planifier(params) {
     tableau: [],
     resume: null,
     plongeePrecedente: null,
+    plongeesPrecedentes: [],
   });
   if (erreurs.length) return echec(erreurs);
   try {
