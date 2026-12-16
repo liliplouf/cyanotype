@@ -355,16 +355,23 @@ export function fenetreTemps(res, echelle) {
   const ech = res.echantillons;
   const tSortie = res.resume.dureeTotale;
   const tFin = ech[ech.length - 1].t;
-  const prec = res.plongeePrecedente;
-  if (echelle === 'successive' && prec && ech[0].t < 0) {
-    const debut = Math.min(prec.debut, ech[0].t);
-    const dureeP = prec.sortie - debut;
-    const morceaux = [
-      { debut, fin: prec.sortie, type: 'lineaire', part: 0.24 * Math.min(1.5, Math.max(0.6, dureeP / Math.max(1, tSortie))), role: 'precedente' },
-      { debut: prec.sortie, fin: 0, type: 'log', part: 0.1, tau: 10, role: 'intervalle' },
+  const precs = Array.isArray(res.plongeesPrecedentes) && res.plongeesPrecedentes.length
+    ? res.plongeesPrecedentes
+    : res.plongeePrecedente ? [res.plongeePrecedente] : [];
+  if (echelle === 'successive' && precs.length && ech[0].t < 0) {
+    // Chaque plongée sur une partie linéaire, chaque intervalle de surface compressé.
+    const debut = Math.min(precs[0].debut, ech[0].t);
+    const morceaux = [];
+    precs.forEach((pr, k) => {
+      const d0 = k === 0 ? debut : pr.debut;
+      const ratio = (pr.sortie - d0) / Math.max(1, tSortie);
+      morceaux.push({ debut: d0, fin: pr.sortie, type: 'lineaire', part: 0.24 * Math.min(1.5, Math.max(0.6, ratio)), role: 'precedente' });
+      morceaux.push({ debut: pr.sortie, fin: k + 1 < precs.length ? precs[k + 1].debut : 0, type: 'log', part: 0.1, tau: 10, role: 'intervalle' });
+    });
+    morceaux.push(
       { debut: 0, fin: tSortie, type: 'lineaire', part: 0.3, role: 'plongee' },
       { debut: tSortie, fin: tFin, type: 'log', part: 0.32, tau: 10, role: 'surface' },
-    ];
+    );
     return { tMin: debut, tMax: tFin, mode: 'morceaux', pivot: tSortie, morceaux };
   }
   if (echelle === 'desat' || echelle === 'successive') {
@@ -460,8 +467,9 @@ export function rendreCourbes(conteneur, res, opts) {
     el('line', { x1: x.xPivot, x2: x.xPivot, y1: m.h, y2: hauteur - m.b, class: 'repere-sortie' }, svg);
     texte(svg, x.xPivot + 4, m.h + 11, 'sortie', { class: 'etiquette-ref' });
   } else if (x.mode === 'morceaux') {
-    const inter = x.morceaux.find((p) => p.role === 'intervalle');
-    if (inter) el('rect', { x: inter.xa, y: m.h, width: Math.max(0, inter.xb - inter.xa), height: hauteur - m.h - m.b, class: 'zone-intervalle' }, svg);
+    for (const inter of x.morceaux.filter((p) => p.role === 'intervalle')) {
+      el('rect', { x: inter.xa, y: m.h, width: Math.max(0, inter.xb - inter.xa), height: hauteur - m.h - m.b, class: 'zone-intervalle' }, svg);
+    }
     for (const [t, lib] of [[0, 'immersion'], [res.resume.dureeTotale, 'sortie']]) {
       const xv = x(t);
       el('line', { x1: xv, x2: xv, y1: m.h, y2: hauteur - m.b, class: 'repere-sortie' }, svg);
@@ -494,7 +502,7 @@ export function rendreCourbes(conteneur, res, opts) {
     l.append(r.libelle);
   }
   if (res.plongeePrecedente && x.mode !== 'morceaux') {
-    html('span', 'note-residuel', leg, 'Les courbes partent de l’immersion, avec l’azote résiduel de la plongée précédente (choisir « Avec la plongée précédente » pour la voir).');
+    html('span', 'note-residuel', leg, 'Les courbes partent de l’immersion de la dernière plongée, avec l’azote résiduel des plongées précédentes (choisir « Avec les plongées précédentes » pour les voir).');
   }
 
   installerCurseur({ svg, figure, ech, x, hauteur, m, largeur, rendreInfo: (e) => infoInstant(e, visibles, opts.unite), points: (e) => visibles.map((i) => ({ cy: y(e[opts.unite][i]), i })) });

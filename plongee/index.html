@@ -37,7 +37,7 @@
       <h2 id="titre-formulaire" class="visuellement-cache">Paramètres de la plongée</h2>
 
       <fieldset class="carte">
-        <legend>Plongée prévue</legend>
+        <legend id="titre-plongee-1">Plongée prévue</legend>
         <p class="aide" id="aide-niveaux">Une phase par ligne, dans l’ordre : profondeur de la phase et temps passé à cette profondeur.</p>
         <div class="niveaux" id="niveaux" role="group" aria-describedby="aide-niveaux"></div>
         <button type="button" class="bouton secondaire" id="ajouter-niveau">
@@ -59,6 +59,12 @@
           </div>
         </div>
       </fieldset>
+
+      <div id="successives" class="successives"></div>
+      <div class="carte ajout-plongee">
+        <button type="button" class="bouton secondaire" id="ajouter-plongee"><span aria-hidden="true">＋</span> Ajouter une plongée successive</button>
+        <p class="aide">Un intervalle de surface, puis une nouvelle plongée : les paliers de chaque plongée sont calculés en tenant compte de l’azote restant des plongées précédentes.</p>
+      </div>
 
       <fieldset class="carte">
         <legend>Lieu de plongée</legend>
@@ -179,29 +185,6 @@
         </fieldset>
 
         <fieldset class="groupe">
-          <legend>Plongée successive</legend>
-          <label class="case"><input type="checkbox" id="f-successive" data-cle="successive" aria-controls="bloc-successive"> <span>J’ai déjà plongé récemment</span></label>
-          <div class="grille-champs sous-bloc" id="bloc-successive">
-            <div class="champ">
-              <label for="f-precProfondeur">Profondeur précédente <span class="unite">m</span></label>
-              <input id="f-precProfondeur" data-cle="precProfondeur" type="text" inputmode="decimal" autocomplete="off">
-            </div>
-            <div class="champ">
-              <label for="f-precDuree">Durée précédente <span class="unite">min</span></label>
-              <input id="f-precDuree" data-cle="precDuree" type="text" inputmode="numeric" autocomplete="off">
-            </div>
-            <div class="champ">
-              <label for="f-precO2">O₂ du gaz <span class="unite">%</span></label>
-              <input id="f-precO2" data-cle="precO2" type="text" inputmode="numeric" autocomplete="off">
-            </div>
-            <div class="champ">
-              <label for="f-intervalle">Intervalle de surface <span class="unite">min</span></label>
-              <input id="f-intervalle" data-cle="intervalle" type="text" inputmode="numeric" autocomplete="off">
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset class="groupe">
           <legend>Acclimatation à l’altitude</legend>
           <label class="case"><input type="checkbox" id="f-acclim" data-cle="acclim" aria-controls="bloc-acclim"> <span>Je viens d’arriver en altitude</span></label>
           <div class="champ-ligne sous-bloc" id="bloc-acclim">
@@ -293,7 +276,7 @@
                 <div class="segments">
                   <label><input type="radio" name="echelle" value="plongee"><span>Plongée</span></label>
                   <label><input type="radio" name="echelle" value="desat"><span>Jusqu’à désaturation</span></label>
-                  <label id="echelle-successive" hidden><input type="radio" name="echelle" value="successive"><span>Avec la plongée précédente</span></label>
+                  <label id="echelle-successive" hidden><input type="radio" name="echelle" value="successive"><span>Avec les plongées précédentes</span></label>
                 </div>
               </div>
             </div>

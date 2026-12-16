@@ -4,6 +4,7 @@
 
 import {
   PRESETS_GF, etatDefaut, fusionnerEtat, construireParams, presetPourGF, profondeurMOD, lireNombre,
+  nouvelleSuccessive, MAX_PHASES, MAX_SUCCESSIVES,
 } from './formulaire.js';
 import { formatNombre, formatDuree, formatPaliers, nomGaz, presentationAvion } from './format.js';
 import { rendreCourbes, rendreProfil, cssCouleursCompartiments, UNITES } from './graphiques.js';
@@ -86,12 +87,19 @@ function preparerFormulaire() {
   });
   $('ajouter-niveau').addEventListener('click', () => {
     const n = etatApp.formulaire.niveaux;
-    const der = n[n.length - 1] || { profondeur: '20', duree: '10' };
-    const prof = lireNombre(der.profondeur);
-    n.push({ profondeur: Number.isFinite(prof) && prof > 6 ? String(Math.max(3, Math.round(prof * 0.6))) : '', duree: '10' });
+    if (n.length >= MAX_PHASES) return;
+    n.push(phaseSuivante(n));
     rendreNiveaux();
     sauverFormulaire();
     $(`f-niveaux-${n.length - 1}-profondeur`).focus();
+  });
+  $('ajouter-plongee').addEventListener('click', () => {
+    const e = etatApp.formulaire;
+    if (e.successives.length >= MAX_SUCCESSIVES) return;
+    e.successives.push(nouvelleSuccessive(e));
+    rendreSuccessives();
+    sauverFormulaire();
+    $(idChamp(`successives.${e.successives.length - 1}.intervalle`)).focus();
   });
   $('ajouter-gaz').addEventListener('click', () => {
     const g = etatApp.formulaire.gazDeco;
@@ -127,6 +135,7 @@ function remplirFormulaire() {
     else champ.value = v ?? '';
   }
   rendreNiveaux();
+  rendreSuccessives();
   rendreGazDeco();
   majDependances();
 }
@@ -188,7 +197,7 @@ function majDependances() {
   $('aide-o2').textContent = nitrox && pct >= 22 && pct <= 100
     ? `Profondeur max. d’utilisation à ${formatNombre(ppo2, 1)} bar : ${formatNombre(profondeurMOD(pct / 100, ppo2, { pas: 0 }), 0)} m (niveau de la mer).`
     : '';
-  for (const [caseId, blocId] of [['f-securiteActif', 'bloc-securite'], ['f-successive', 'bloc-successive'], ['f-acclim', 'bloc-acclim']]) {
+  for (const [caseId, blocId] of [['f-securiteActif', 'bloc-securite'], ['f-acclim', 'bloc-acclim']]) {
     const actif = $(caseId).checked;
     $(blocId).hidden = !actif;
     $(caseId).setAttribute('aria-expanded', String(actif));
@@ -217,6 +226,110 @@ function champTexte({ id, libelle, unite, valeur, liste, index, champ, mode = 'd
   inp.dataset.champ = champ;
   div.append(lab, inp);
   return div;
+}
+
+/** Champ texte lié directement à un chemin de l'état (data-cle), ex. 'successives.0.niveaux.2.duree'. */
+function champCle({ cle, libelle, unite, valeur, mode = 'decimal' }) {
+  const div = document.createElement('div');
+  div.className = 'champ';
+  const id = idChamp(cle);
+  const lab = document.createElement('label');
+  lab.htmlFor = id;
+  lab.textContent = `${libelle} `;
+  const u = document.createElement('span');
+  u.className = 'unite';
+  u.textContent = unite;
+  lab.append(u);
+  const inp = document.createElement('input');
+  inp.id = id;
+  inp.type = 'text';
+  inp.inputMode = mode;
+  inp.autocomplete = 'off';
+  inp.value = valeur ?? '';
+  inp.dataset.cle = cle;
+  div.append(lab, inp);
+  return div;
+}
+
+/** Profondeur proposée pour une nouvelle phase : 60 % de la précédente, au moins 3 m. */
+function phaseSuivante(lignes) {
+  const der = lignes[lignes.length - 1];
+  const prof = der ? lireNombre(der.profondeur) : NaN;
+  return { profondeur: Number.isFinite(prof) && prof > 6 ? String(Math.max(3, Math.round(prof * 0.6))) : '', duree: '10' };
+}
+
+/** Blocs « Plongée 2, 3… » : intervalle de surface avant, gaz, phases. */
+function rendreSuccessives() {
+  const e = etatApp.formulaire;
+  const conteneur = $('successives');
+  conteneur.replaceChildren();
+  e.successives.forEach((d, k) => {
+    const n = k + 2;
+    const fs = document.createElement('fieldset');
+    fs.className = 'carte plongee-successive';
+    const lg = document.createElement('legend');
+    lg.textContent = `Plongée ${n}`;
+    const tete = document.createElement('div');
+    tete.className = 'champ-ligne';
+    tete.append(
+      champCle({ cle: `successives.${k}.intervalle`, libelle: 'Intervalle de surface avant', unite: 'en min', valeur: d.intervalle, mode: 'numeric' }),
+      champCle({ cle: `successives.${k}.o2`, libelle: 'O₂ du gaz', unite: 'en %', valeur: d.o2, mode: 'numeric' }),
+    );
+    const aide = document.createElement('p');
+    aide.className = 'aide';
+    aide.textContent = 'Temps passé en surface depuis la sortie de la plongée précédente (120 = 2 h). Air = 21 %.';
+    const liste = document.createElement('div');
+    liste.className = 'niveaux';
+    d.niveaux.forEach((l, i) => {
+      const ligne = document.createElement('div');
+      ligne.className = 'ligne-niveau';
+      const num = document.createElement('span');
+      num.className = 'num-niveau';
+      num.textContent = String(i + 1);
+      num.setAttribute('aria-hidden', 'true');
+      ligne.append(
+        num,
+        champCle({ cle: `successives.${k}.niveaux.${i}.profondeur`, libelle: `Prof. phase ${i + 1}`, unite: 'en m', valeur: l.profondeur }),
+        champCle({ cle: `successives.${k}.niveaux.${i}.duree`, libelle: `Durée phase ${i + 1}`, unite: 'en min', valeur: l.duree, mode: 'numeric' }),
+        boutonSupprimer(`Supprimer la phase ${i + 1} de la plongée ${n}`, d.niveaux.length <= 1, () => {
+          d.niveaux.splice(i, 1);
+          rendreSuccessives();
+          sauverFormulaire();
+          const suiv = $(idChamp(`successives.${k}.niveaux.${Math.min(i, d.niveaux.length - 1)}.profondeur`));
+          if (suiv) suiv.focus();
+        }),
+      );
+      liste.append(ligne);
+    });
+    const actions = document.createElement('div');
+    actions.className = 'actions-plongee';
+    const ajout = document.createElement('button');
+    ajout.type = 'button';
+    ajout.className = 'bouton secondaire';
+    ajout.textContent = '＋ Ajouter une phase';
+    ajout.disabled = d.niveaux.length >= MAX_PHASES;
+    ajout.addEventListener('click', () => {
+      d.niveaux.push(phaseSuivante(d.niveaux));
+      rendreSuccessives();
+      sauverFormulaire();
+      $(idChamp(`successives.${k}.niveaux.${d.niveaux.length - 1}.profondeur`)).focus();
+    });
+    const suppr = document.createElement('button');
+    suppr.type = 'button';
+    suppr.className = 'bouton secondaire supprimer-plongee';
+    suppr.textContent = `Supprimer la plongée ${n}`;
+    suppr.addEventListener('click', () => {
+      e.successives.splice(k, 1);
+      rendreSuccessives();
+      sauverFormulaire();
+      $('ajouter-plongee').focus();
+    });
+    actions.append(ajout, suppr);
+    fs.append(lg, tete, aide, liste, actions);
+    conteneur.append(fs);
+  });
+  $('ajouter-plongee').disabled = e.successives.length >= MAX_SUCCESSIVES;
+  $('titre-plongee-1').textContent = e.successives.length ? 'Plongée 1' : 'Plongée prévue';
 }
 
 function boutonSupprimer(libelle, desactive, action) {
@@ -256,7 +369,7 @@ function rendreNiveaux() {
     );
     conteneur.append(ligne);
   });
-  $('ajouter-niveau').disabled = n.length >= 8;
+  $('ajouter-niveau').disabled = n.length >= MAX_PHASES;
 }
 
 function rendreGazDeco() {
@@ -447,6 +560,42 @@ function stat(dl, terme, valeur, detail, classe) {
   dl.append(div);
 }
 
+/** « 30 m · 20 min → 18 m · 10 min », ou « 12 phases, 35 m max » au-delà de 4 phases. */
+function resumePhases(niveaux) {
+  if (niveaux.length > 4) return `${niveaux.length} phases, ${formatNombre(Math.max(...niveaux.map((n) => n.profondeur)))} m max`;
+  return niveaux.map((n) => `${formatNombre(n.profondeur)} m · ${formatNombre(n.duree)} min`).join(' → ');
+}
+
+/** Liste des plongées précédentes de la journée : profil, paliers, DTR, intervalle qui suit. */
+function journee(precs) {
+  const sec = document.createElement('div');
+  sec.className = 'journee';
+  const titre = document.createElement('p');
+  titre.className = 'journee-titre';
+  titre.textContent = precs.length > 1 ? 'Plongées précédentes' : 'Plongée précédente';
+  const ol = document.createElement('ol');
+  for (const pr of precs) {
+    const li = document.createElement('li');
+    const nom = document.createElement('strong');
+    nom.textContent = `Plongée ${pr.numero}`;
+    const obl = (pr.paliers || []).filter((x) => !x.securite);
+    const sec2 = (pr.paliers || []).filter((x) => x.securite);
+    const paliers = obl.length
+      ? `paliers : ${formatPaliers(obl, { gazFond: pr.gaz })}`
+      : sec2.length ? `sans palier obligatoire (sécurité ${formatPaliers(sec2.map((x) => ({ ...x, securite: false })))})` : 'sans palier obligatoire';
+    const p1 = document.createElement('span');
+    p1.className = 'journee-paliers';
+    p1.textContent = paliers;
+    const p2 = document.createElement('span');
+    p2.className = 'journee-detail';
+    p2.textContent = `${resumePhases(pr.niveaux || [])} · ${pr.gaz} · DTR ${formatDuree(pr.dtr, { arrondi: 'haut' })} · durée ${formatDuree(pr.dureeTotale, { arrondi: 'haut' })} · puis ${formatDuree(pr.intervalle)} en surface`;
+    li.append(nom, ' : ', p1, p2);
+    ol.append(li);
+  }
+  sec.append(titre, ol);
+  return sec;
+}
+
 function rendreResume(res, params) {
   const r = res.resume;
   const box = $('resume');
@@ -459,19 +608,21 @@ function rendreResume(res, params) {
   tete.className = `resume-tete ${obligatoires.length ? 'avec-paliers' : 'sans-palier'}`;
   const sur = document.createElement('p');
   sur.className = 'resume-sur';
-  sur.textContent = obligatoires.length ? 'Paliers obligatoires' : 'Aucun palier obligatoire';
+  const precs = res.plongeesPrecedentes || [];
+  sur.textContent = (obligatoires.length ? 'Paliers obligatoires' : 'Aucun palier obligatoire') + (precs.length ? ` — plongée ${precs.length + 1}` : '');
   const grand = document.createElement('p');
   grand.className = 'resume-paliers';
   if (obligatoires.length) grand.textContent = formatPaliers(obligatoires, { gazFond });
   else if (securite.length) grand.textContent = `Palier de sécurité : ${formatPaliers(securite.map((p) => ({ ...p, securite: false })))}`;
   else grand.textContent = 'Remontée directe à vitesse contrôlée';
   tete.append(sur, grand);
-  const profils = params.niveaux.map((n) => `${formatNombre(n.profondeur)} m · ${formatNombre(n.duree)} min`).join(' → ');
+  const profils = resumePhases(params.niveaux);
   const ctx = document.createElement('p');
   ctx.className = 'resume-contexte';
   ctx.textContent = `${profils} · ${nomGaz(params.gaz.o2)} · ${params.eau === 'douce' ? 'eau douce' : 'eau de mer'} · altitude ${formatNombre(params.altitude)} m · GF ${params.gfBas}/${params.gfHaut}`;
   tete.append(ctx);
   box.append(tete);
+  if (precs.length) box.append(journee(precs));
 
   const dl = document.createElement('dl');
   dl.className = 'stats';
@@ -484,7 +635,7 @@ function rendreResume(res, params) {
     ndlInconnue ? 'déjà en décompression au début de la dernière phase' : 'disponible au début de la dernière phase');
   const desat = formatDuree(r.desaturation, { arrondi: 'haut' });
   stat(dl, 'Désaturation', r.desaturationPlafonnee ? `> ${desat}` : desat, 'après la sortie');
-  const avion = presentationAvion(r, { successive: Boolean(params.plongeePrecedente) });
+  const avion = presentationAvion(r, { successive: Boolean(params.plongeesPrecedentes && params.plongeesPrecedentes.length) });
   stat(dl, 'Avion / col', `≥ ${avion.valeur}`, avion.detail);
   stat(dl, [sigle('CNS', 'cns', 'Toxicité de l’oxygène pour le système nerveux central')], `${formatNombre(r.cns, r.cns < 10 ? 1 : 0)}\u202f%`,
     [sigle('OTU', 'otu', 'Unité de toxicité de l’oxygène (poumons)'), ` : ${formatNombre(r.otu)}${r.cnsResiduel ? ` · dont ${formatNombre(r.cnsResiduel, 1)}\u202f% de CNS résiduel` : ''}`]);

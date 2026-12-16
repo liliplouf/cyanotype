@@ -203,7 +203,7 @@ function comparer(c, r, ref) {
   assert.equal(R.ndl, c.ndl, `${c.nom} : NDL relevée`);
   assert.ok(Math.abs(R.dtr - ref.dtr) < 0.06 && Math.abs(R.dtr - c.dtr) < 0.06, `${c.nom} : DTR ${R.dtr} / ${ref.dtr}`);
   assert.ok(Math.abs(r.psurf - ref.ps) < 1e-4, `${c.nom} : psurf ${r.psurf} / ${ref.ps}`);
-  const sortie = r.tableau.find((l) => l.libelle === 'Sortie');
+  const sortie = r.tableau.find((l) => l.t >= 0 && /^(Sortie|Plongée \d+ — sortie)$/.test(l.libelle));
   sortie.pN2.forEach((p, i) => assert.ok(Math.abs(p - ref.T[i]) < 2e-4, `${c.nom} : pN2 C${i + 1} ${p} / ${ref.T[i]}`));
   assert.ok(Math.abs(R.desaturation - ref.desat) <= 1.01, `${c.nom} : désaturation ${R.desaturation} / ${ref.desat}`);
   assert.ok(Math.abs(R.avion - ref.avion) <= 1.01, `${c.nom} : avion ${R.avion} / ${ref.avion}`);
@@ -232,8 +232,8 @@ test('référence indépendante : plongée successive (30 m 25 min, intervalle 9
   ref.cns += p1.cns * 0.5 ** (90 / 90);
   ref.otu += p1.otu;
   comparer({ nom: 'successive', paliers: '1@9 6@3', ndl: 20, dtr: 9.5 }, r, ref);
-  assert.equal(r.tableau[0].libelle, 'Plongée précédente — début');
-  const immersion = r.tableau.find((l) => /^Début de la plongée/.test(l.libelle));
+  assert.equal(r.tableau[0].libelle, 'Plongée 1 — immersion');
+  const immersion = r.tableau.find((l) => l.libelle === 'Plongée 2 — immersion (état initial)');
   immersion.pN2.forEach((p, i) => assert.ok(Math.abs(p - T0[i]) < 2e-4, `C${i + 1}`));
 });
 

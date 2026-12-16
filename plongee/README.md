@@ -23,12 +23,15 @@ désaturation complète. Utilisable sur ordinateur et sur téléphone, mode somb
   durée comptée depuis l'immersion (convention française) ou non.
 - **Lieu** : altitude de la surface de l'eau (saisie ou bouton « Ma position » : géolocalisation
   puis altitude du terrain via Open-Meteo), eau de mer ou eau douce.
+- **Plongées successives** : jusqu'à 6 plongées dans la même simulation (« Ajouter une plongée
+  successive »), chacune avec son intervalle de surface, son gaz et ses phases (jusqu'à 40 par
+  plongée). Les paliers de chaque plongée sont calculés en tenant compte de l'azote restant ; le
+  résumé les rappelle, le tableau les détaille plongée par plongée.
 - **Consommation** (facultative) : bouteille, pression, réserve, consommation en surface (SAC) ;
   gaz restant estimé et alerte si la réserve est entamée.
 - **Réglages avancés** : facteurs de gradient (préréglages 100/100 à 20/60 ou personnalisés),
   vitesses de descente et de remontée, palier de sécurité, dernier palier à 3 ou 6 m, PpO₂
-  maximales, jusqu'à 3 gaz de déco, **plongée successive** (plongée précédente + intervalle),
-  **acclimatation** après une arrivée récente en altitude, seuil de désaturation.
+  maximales, jusqu'à 3 gaz de déco, **acclimatation** après une arrivée récente en altitude, seuil de désaturation.
 - **Résultat** : paliers en gros caractères, DTR, durée totale, NDL, désaturation, délai
   **avion / col**, CNS et OTU, gaz restant, alertes (MOD dépassée, > 40 m à l'air, > 60 m,
   remontée trop rapide, plafond franchi, toxicité de l'oxygène…), petit profil de plongée avec
@@ -39,7 +42,7 @@ désaturation complète. Utilisable sur ordinateur et sur téléphone, mode somb
 - **Courbes** (SVG fait main) : toutes les courbes superposées sur le profil de profondeur, ou un
   petit graphique par compartiment ; quatre grandeurs au choix ; info-bulle au survol, au toucher
   et au clavier ; durée affichée « plongée », « jusqu'à désaturation » ou, pour une plongée
-  successive, « avec la plongée précédente » (chaque plongée sur une partie linéaire de l'axe,
+  successive, « avec les plongées précédentes » (chaque plongée sur une partie linéaire de l'axe,
   intervalle et surface compressés).
 - Réglages mémorisés dans le navigateur (localStorage) ; aucune donnée envoyée ailleurs, hormis
   les coordonnées transmises à Open-Meteo quand on demande « Ma position ».

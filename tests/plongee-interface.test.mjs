@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { formatNombre, nombreCSV, formatDuree, formatInstant, formatPaliers, nomGaz, presentationAvion } from '../plongee/js/format.js';
 import {
   construireParams, etatDefaut, fusionnerEtat, lireNombre, presetPourGF, profondeurMOD, PRESETS_GF,
+  nouvelleSuccessive, MAX_PHASES, MAX_SUCCESSIVES,
 } from '../plongee/js/formulaire.js';
 import {
   echelleLineaire, echelleTemps, graduationsLineaires, graduationsTemps, domaineRond, pasRond, indiceProche,
@@ -121,7 +122,7 @@ describe('formulaire', () => {
     assert.equal(params.dureeInclutDescente, true);
     assert.equal(params.desatThreshold, 0.02);
     assert.equal(params.consommation, null);
-    assert.equal(params.plongeePrecedente, null);
+    assert.deepEqual(params.plongeesPrecedentes, []);
     assert.equal(params.acclimatation, null);
     assert.deepEqual(params.gazDeco, []);
   });
@@ -150,20 +151,63 @@ describe('formulaire', () => {
     e.altitude = '1 200'; e.eau = 'douce';
     e.conso = { volume: '12', pression: '200', reserve: '', sac: '18,5' };
     e.gazDeco = [{ o2: '50', profondeur: '21' }];
-    e.successive = true; e.precProfondeur = '25'; e.precDuree = '30'; e.precO2 = '21'; e.intervalle = '90';
+    e.successives = [{ intervalle: '90', o2: '21', niveaux: [{ profondeur: '25', duree: '30' }] }];
     e.acclim = true; e.altitudeOrigine = '0'; e.heuresDepuisArrivee = '3';
     e.lastStopDepth = '6'; e.securiteActif = false;
     const { params, erreurs } = construireParams(e);
     assert.deepEqual(erreurs, []);
-    assert.equal(params.gaz.o2, 0.32);
+    // La dernière plongée (2e, à l'air) est la plongée courante ; la 1re (Nx32) la précède.
+    assert.equal(params.gaz.o2, 0.21);
+    assert.deepEqual(params.niveaux, [{ profondeur: 25, duree: 30 }]);
     assert.equal(params.altitude, 1200);
     assert.equal(params.eau, 'douce');
     assert.deepEqual(params.consommation, { sac: 18.5, volume: 12, pression: 200, reserve: 50 });
     assert.deepEqual(params.gazDeco, [{ o2: 0.5, profondeurBascule: 21 }]);
-    assert.deepEqual(params.plongeePrecedente, { niveaux: [{ profondeur: 25, duree: 30 }], gaz: { o2: 0.21 }, intervalle: 90 });
+    assert.deepEqual(params.plongeesPrecedentes, [{ niveaux: [{ profondeur: 30, duree: 20 }], gaz: { o2: 0.32 }, intervalle: 90 }]);
     assert.deepEqual(params.acclimatation, { altitudeOrigine: 0, heuresDepuisArrivee: 3 });
     assert.equal(params.lastStopDepth, 6);
     assert.equal(params.safetyStop.actif, false);
+  });
+
+  test('trois plongées : la dernière est courante, chaque intervalle suit la bonne plongée', () => {
+    const e = etatDefaut();
+    e.niveaux = [{ profondeur: '30', duree: '20' }, { profondeur: '9', duree: '3' }];
+    e.successives = [
+      { intervalle: '120', o2: '21', niveaux: [{ profondeur: '25', duree: '25' }] },
+      { intervalle: '180', o2: '32', niveaux: [{ profondeur: '18', duree: '40' }] },
+    ];
+    const { params, erreurs } = construireParams(e);
+    assert.deepEqual(erreurs, []);
+    assert.deepEqual(params.niveaux, [{ profondeur: 18, duree: 40 }]);
+    assert.equal(params.gaz.o2, 0.32);
+    assert.deepEqual(params.plongeesPrecedentes, [
+      { niveaux: [{ profondeur: 30, duree: 20 }, { profondeur: 9, duree: 3 }], gaz: { o2: 0.21 }, intervalle: 120 },
+      { niveaux: [{ profondeur: 25, duree: 25 }], gaz: { o2: 0.21 }, intervalle: 180 },
+    ]);
+    const r = planifierReel(params);
+    assert.equal(r.ok, true, r.erreurs.join(' '));
+    assert.equal(r.plongeesPrecedentes.length, 2);
+  });
+
+  test('plongées successives : erreurs rattachées aux champs de la bonne plongée', () => {
+    const e = etatDefaut();
+    e.successives = [{ intervalle: '', o2: '15', niveaux: [{ profondeur: 'x', duree: '10' }] }];
+    const { params, erreurs } = construireParams(e);
+    assert.equal(params, null);
+    const champs = erreurs.map((x) => x.champ);
+    for (const c of ['successives.0.intervalle', 'successives.0.o2', 'successives.0.niveaux.0.profondeur']) assert.ok(champs.includes(c), c);
+    assert.match(erreurs.find((x) => x.champ === 'successives.0.niveaux.0.profondeur').message, /^Plongée 2, phase 1/);
+  });
+
+  test('jusqu’à 40 phases par plongée, 5 plongées successives', () => {
+    const phases = Array.from({ length: 45 }, (_, i) => ({ profondeur: String(30 - (i % 20)), duree: '2' }));
+    const e = fusionnerEtat({ niveaux: phases, successives: Array.from({ length: 7 }, () => ({ intervalle: '60', o2: '21', niveaux: phases })) });
+    assert.equal(e.niveaux.length, MAX_PHASES);
+    assert.equal(e.successives.length, MAX_SUCCESSIVES);
+    assert.equal(e.successives[0].niveaux.length, MAX_PHASES);
+    const n = nouvelleSuccessive({ ...etatDefaut(), gazType: 'nitrox', o2: '32' });
+    assert.equal(n.o2, '32');
+    assert.equal(nouvelleSuccessive(etatDefaut()).o2, '21');
   });
 
   test('consommation incomplète ou incohérente → erreur', () => {
@@ -177,11 +221,11 @@ describe('formulaire', () => {
   });
 
   test('fusionnerEtat ignore les clés inconnues et les types invalides', () => {
-    const e = fusionnerEtat({ altitude: 850, niveaux: [{ profondeur: 12, duree: 40 }, null], pirate: 'x', successive: 'oui', conso: { sac: 20 } });
+    const e = fusionnerEtat({ altitude: 850, niveaux: [{ profondeur: 12, duree: 40 }, null], pirate: 'x', successives: 'oui', conso: { sac: 20 } });
     assert.equal(e.altitude, '850');
     assert.deepEqual(e.niveaux, [{ profondeur: '12', duree: '40' }]);
     assert.equal(e.pirate, undefined);
-    assert.equal(e.successive, false);
+    assert.deepEqual(e.successives, []);
     assert.equal(e.conso.sac, '20');
     assert.equal(e.conso.reserve, '50');
     assert.deepEqual(fusionnerEtat(null), etatDefaut());

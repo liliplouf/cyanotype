@@ -69,8 +69,10 @@ const res = planifier(params);   // fonction pure, synchrone, sans DOM
   safetyStop: { actif: true, profondeur: 5, duree: 3 },
   ppo2Max: 1.4, ppo2MaxDeco: 1.6,
   desatThreshold: 0.02,
-  // Plongée successive (facultatif) : la plongée précédente puis l'intervalle de surface
-  plongeePrecedente: null,    // { niveaux:[…], gaz:{o2}, intervalle: 120 /* min */ }
+  // Plongées successives (facultatif) : plongées précédentes dans l'ordre chronologique, chacune
+  // suivie de son intervalle de surface ; la plongée « courante » est la dernière (niveaux ci-dessus).
+  // L'ancien champ `plongeePrecedente` (une seule plongée) reste accepté.
+  plongeesPrecedentes: [],    // [{ niveaux:[…], gaz:{o2}, intervalle: 120 /* min après cette plongée */ }, …] (5 au plus)
   // Acclimatation (facultatif) : arrivée récente en altitude depuis un lieu plus bas
   acclimatation: null,        // { altitudeOrigine: 0, heuresDepuisArrivee: 2 }
   // Consommation (facultatif : null si non renseignée)
@@ -218,15 +220,18 @@ Fonctions utilitaires exportées (aussi testées) depuis `physique.js` / `buhlma
 - `echantillons[i]` et `tableau[i]` : `gaz` (nom du mélange respiré), `gf` (GF courant, %) ;
   les lignes du `tableau` ont aussi `pamb` et `ppo2`.
 - `phases[i].securite` (booléen, phases `palier` seulement). `phases` ne décrit que la plongée
-  courante (t ≥ 0) + la phase `surface` finale ; la plongée précédente est dans `plongeePrecedente`.
+  courante (t ≥ 0) + la phase `surface` finale ; les plongées précédentes sont dans `plongeesPrecedentes`.
 - `resume` : `ndlIllimite` (bool), `premierPalier` (m ou `null`), `desaturationPlafonnee` (bool,
   > 96 h), `cnsResiduel` (%, issu de la plongée précédente), `gaz` (nom du gaz fond),
   `avionRecommande` (min, délai à afficher : max de la règle usuelle et du modèle),
   `avionRegle` (min : 720, 1 080 ou 1 440), `avionMotif` (texte de la règle appliquée).
 - `resume.consommation` : `litresFond` (gaz fond seul, base de `pressionRestante`) et
   `parGaz: [{ gaz, o2, litres, volume, pressionRestante, reserveEntamee }]` (`null` sans volume).
-- `plongeePrecedente` : `null` ou `{ debut, sortie, intervalle, profondeurMax, paliersObligatoires,
-  paliers, phases, cns, otu }` (t négatifs, `sortie = −intervalle`).
+- `plongeesPrecedentes` : `[{ numero, debut, sortie, intervalle, niveaux, gaz, profondeurMax, dureeTotale,
+  dtr, paliersObligatoires, premierPalier, paliers, phases, cns, otu }]` (t négatifs ; la dernière a
+  `sortie = −intervalle`). `plongeePrecedente` = la plus récente (ou `null`), pour compatibilité.
+  Le `tableau` détaille chaque plongée (« Plongée 1 — fin du palier à 3 m », …).
+- Limites : `MAX_PHASES` = 40 phases par plongée, `MAX_PLONGEES_PRECEDENTES` = 5.
 - En cas d'erreur (`ok: false`) : tableaux vides, `resume: null`, `psurf` si l'altitude est valide.
 - Exports supplémentaires : `tempsDesaturation(tissus, psurf, seuil)`, `tempsAvion(tissus, psurf, gf)`,
   `NDL_MAX`, `DESAT_MAX`, `PRESSION_CABINE`, `REGLES_AVION`,
@@ -266,6 +271,5 @@ plongée successive) : paliers, 1er palier, DTR, NDL, pN2 des 16 compartiments �
 - « Plongée » : de l'immersion à un peu après la sortie (linéaire).
 - « Jusqu'à désaturation » : **commence à l'immersion de la plongée courante** (état initial,
   azote résiduel compris), linéaire jusqu'à la sortie puis compressé (logarithmique).
-- « Avec la plongée précédente » (proposé seulement pour une plongée successive) : axe par
-  morceaux — plongée précédente et plongée courante linéaires chacune, intervalle de surface et
-  désaturation compressés (`echelleMorceaux` dans graphiques.js).
+- « Avec les plongées précédentes » (proposé seulement pour des plongées successives) : axe par
+  morceaux — chaque plongée linéaire, chaque intervalle de surface et la désaturation compressés (`echelleMorceaux` dans graphiques.js).
