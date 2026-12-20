@@ -7,7 +7,10 @@ import {
   nouvelleSuccessive, MAX_PHASES, MAX_SUCCESSIVES,
 } from './formulaire.js';
 import { formatNombre, formatDuree, formatPaliers, nomGaz, presentationAvion } from './format.js';
-import { rendreCourbes, rendreProfil, cssCouleursCompartiments, UNITES } from './graphiques.js';
+import {
+  rendreCourbes, rendreProfil, cssCouleursCompartiments, UNITES, nombrePlongees, plongeeEffective, bornesPlongee,
+  plongeesPrecedentes,
+} from './graphiques.js';
 import { rendreTableau, rendreLegende, genererCSV, nomFichierCSV } from './tableau.js';
 import { altitudeIci } from './geo.js';
 import * as stockage from './stockage.js';
@@ -15,7 +18,7 @@ import * as stockage from './stockage.js';
 const $ = (id) => document.getElementById(id);
 // Tolérance du moteur pour la bascule (O2 pur à 6 m en eau de mer = 1,616 bar), cf. SPEC.md.
 const TOLERANCE_BASCULE = 0.02;
-const AFFICHAGE_DEFAUT = { onglet: 'tableau', unite: 'pN2', echelle: 'plongee', mode: 'superpose', visibles: [...Array(16).keys()] };
+const AFFICHAGE_DEFAUT = { onglet: 'tableau', unite: 'pN2', echelle: 'plongee', plongee: 'toutes', mode: 'superpose', visibles: [...Array(16).keys()] };
 const AIDE_UNITES = {
   pN2: 'Pression partielle d’azote dans chaque compartiment (bar). La ligne d’équilibre correspond à la surface, à l’altitude choisie.',
   pctMSurf: 'Charge rapportée à la M-value (tolérance maximale de Bühlmann) à la pression de surface : au-delà de 100 %, le compartiment ne pourrait pas sortir directement.',
@@ -48,6 +51,9 @@ async function demarrer() {
     if (!Array.isArray(etatApp.affichage.visibles)) etatApp.affichage.visibles = AFFICHAGE_DEFAUT.visibles.slice();
     etatApp.affichage.visibles = etatApp.affichage.visibles.filter((i) => Number.isInteger(i) && i >= 0 && i < 16);
     if (!UNITES[etatApp.affichage.unite]) etatApp.affichage.unite = 'pN2';
+    // Ancienne option « avec la plongée précédente » → toutes les plongées, jusqu'à désaturation.
+    if (etatApp.affichage.echelle === 'successive') Object.assign(etatApp.affichage, { echelle: 'desat', plongee: 'toutes' });
+    if (!['plongee', 'desat'].includes(etatApp.affichage.echelle)) etatApp.affichage.echelle = 'plongee';
   }
   if (!stockage.estPersistant()) $('stockage-note').textContent = 'Stockage local indisponible : vos réglages ne seront pas mémorisés.';
 
@@ -689,6 +695,10 @@ function preparerSorties() {
   for (const r of document.querySelectorAll('input[name="mode"], input[name="echelle"]')) {
     r.addEventListener('change', (ev) => { if (ev.target.checked) majAffichage({ [ev.target.name]: ev.target.value }); });
   }
+  $('segments-plongee').addEventListener('change', (ev) => {
+    const r = ev.target;
+    if (r.name === 'plongee' && r.checked) majAffichage({ plongee: r.value === 'toutes' ? 'toutes' : Number(r.value) });
+  });
   // Puces des compartiments
   const puces = $('puces');
   for (let i = 0; i < 16; i++) {
@@ -729,7 +739,7 @@ function preparerSorties() {
     if (Math.abs(l - largeurPrec) < 8) return;
     largeurPrec = l;
     clearTimeout(minuteur);
-    minuteur = setTimeout(() => { if (etatApp.resultat) { rendreProfil($('profil'), etatApp.resultat); rendreGraphiqueSiVisible(); } }, 120);
+    minuteur = setTimeout(() => { if (etatApp.resultat) { rendreProfilChoisi(); rendreGraphiqueSiVisible(); } }, 120);
   });
   ro.observe($('resultats'));
   if (window.matchMedia) {
@@ -746,12 +756,7 @@ function synchroniserSorties() {
   for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === a.mode;
   for (const r of document.querySelectorAll('input[name="echelle"]')) r.checked = r.value === a.echelle;
   for (let i = 0; i < 16; i++) $(`comp-${i}`).checked = a.visibles.includes(i);
-  // Option « avec la plongée précédente » : seulement pour une plongée successive.
-  const avecPrecedente = Boolean(etatApp.resultat && etatApp.resultat.plongeePrecedente);
-  $('echelle-successive').hidden = !avecPrecedente;
-  if (!avecPrecedente && a.echelle === 'successive') {
-    for (const r of document.querySelectorAll('input[name="echelle"]')) r.checked = r.value === 'desat';
-  }
+  rendreChoixPlongee();
   $('choix-compartiments').hidden = a.mode === 'multiples';
   $('aide-unite').textContent = AIDE_UNITES[a.unite];
   choisirOnglet(a.onglet, false, true);
@@ -768,6 +773,7 @@ function choisirOnglet(nom, focus, sansRendu) {
     $(`panneau-${n}`).hidden = !actif;
     if (actif && focus) o.focus();
   }
+  $('reglages-courbes').hidden = tab !== 'courbes';
   stockage.ecrire('affichage', etatApp.affichage);
   if (!sansRendu) rendreGraphiqueSiVisible();
 }
@@ -779,21 +785,66 @@ function majAffichage(changement) {
   if (etatApp.resultat) rendreTout();
 }
 
+/** Plongée affichée, ramenée aux plongées du dernier calcul ('toutes' ou un numéro). */
+function plongeeChoisie() {
+  return etatApp.resultat ? plongeeEffective(etatApp.resultat, etatApp.affichage.plongee) : etatApp.affichage.plongee;
+}
+
+/** Boutons « Plongée 1 · Plongée 2 · … · Toutes », seulement s'il y a plusieurs plongées. */
+function rendreChoixPlongee() {
+  const res = etatApp.resultat;
+  const N = res ? nombrePlongees(res) : 1;
+  $('choix-plongee').hidden = N < 2;
+  const seg = $('segments-plongee');
+  seg.replaceChildren();
+  const choisie = plongeeChoisie();
+  if (N >= 2) {
+    for (const v of [...Array.from({ length: N }, (_, i) => i + 1), 'toutes']) {
+      const lab = document.createElement('label');
+      const r = document.createElement('input');
+      r.type = 'radio';
+      r.name = 'plongee';
+      r.value = String(v);
+      r.checked = v === choisie;
+      const s = document.createElement('span');
+      s.textContent = v === 'toutes' ? 'Toutes' : `Plongée ${v}`;
+      lab.append(r, s);
+      seg.append(lab);
+    }
+  }
+  // Pour une plongée qui n'est pas la dernière, la durée longue s'arrête à l'immersion suivante.
+  $('libelle-desat').textContent = typeof choisie === 'number' && choisie < N ? 'Avec l’intervalle de surface' : 'Jusqu’à désaturation';
+}
+
+function rendreProfilChoisi() {
+  rendreProfil($('profil'), etatApp.resultat, { echelle: etatApp.affichage.echelle, plongee: plongeeChoisie() });
+}
+
 function rendreTableauEtLegende() {
   const res = etatApp.resultat;
   const opts = { unite: etatApp.affichage.unite, theme: theme() };
-  rendreLegende($('legende-chaleur'), res, opts);
-  rendreTableau($('tableau'), res, opts);
+  // Lignes de la plongée choisie (de son immersion à l'immersion suivante, ou jusqu'à désaturation).
+  const choisie = plongeeChoisie();
+  const [t0, t1] = bornesPlongee(res, choisie);
+  // Instants comptés depuis l'immersion de la plongée choisie (« toutes » : depuis la dernière).
+  const precs = plongeesPrecedentes(res);
+  const origine = typeof choisie === 'number' && choisie <= precs.length ? precs[choisie - 1].debut : 0;
+  const vue = {
+    ...res,
+    tableau: res.tableau.filter((l) => l.t >= t0 - 1e-9 && l.t < t1 - 1e-9).map((l) => (origine ? { ...l, t: l.t - origine } : l)),
+  };
+  rendreLegende($('legende-chaleur'), vue, opts);
+  rendreTableau($('tableau'), vue, opts);
 }
 
 function rendreGraphiqueSiVisible() {
   if (!etatApp.resultat || $('panneau-courbes').hidden) return;
   const a = etatApp.affichage;
-  rendreCourbes($('courbes'), etatApp.resultat, { unite: a.unite, echelle: a.echelle, mode: a.mode, visibles: a.visibles, gfHaut: etatApp.params.gfHaut });
+  rendreCourbes($('courbes'), etatApp.resultat, { unite: a.unite, echelle: a.echelle, plongee: plongeeChoisie(), mode: a.mode, visibles: a.visibles, gfHaut: etatApp.params.gfHaut });
 }
 
 function rendreTout() {
-  rendreProfil($('profil'), etatApp.resultat);
+  rendreProfilChoisi();
   rendreTableauEtLegende();
   rendreGraphiqueSiVisible();
 }

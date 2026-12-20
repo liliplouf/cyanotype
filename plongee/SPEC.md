@@ -266,10 +266,17 @@ GF 100/100, 40/85, 30/70, altitude 0 / 1 000 / 2 500 m, eau douce, gaz de déco,
 plongée successive) : paliers, 1er palier, DTR, NDL, pN2 des 16 compartiments à la sortie
 (écart < 2·10⁻⁴ bar), désaturation et délai avion (± 1 min), CNS (± 0,1 %) et OTU (± 1).
 
-### Interface : axe du temps des courbes
+### Interface : plongée affichée et axe du temps (profil, courbes, tableau)
 
+- « Plongée affichée » (s'il y a plusieurs plongées) : « Plongée n » ou « Toutes »
+  (`fenetreTemps(res, echelle, plongee)`, `bornesPlongee`, `plongeeEffective` dans graphiques.js).
+  Le profil et les courbes superposées partagent la même fenêtre et les mêmes marges horizontales
+  (`MARGES_TEMPS`) : ils sont posés l'un sous l'autre, axes alignés. Le tableau ne garde que les
+  lignes de la plongée choisie (de son immersion à l'immersion suivante, ou jusqu'à désaturation
+  pour la dernière) ; les instants comptent depuis l'immersion de la plongée choisie.
 - « Plongée » : de l'immersion à un peu après la sortie (linéaire).
-- « Jusqu'à désaturation » : **commence à l'immersion de la plongée courante** (état initial,
-  azote résiduel compris), linéaire jusqu'à la sortie puis compressé (logarithmique).
-- « Avec les plongées précédentes » (proposé seulement pour des plongées successives) : axe par
-  morceaux — chaque plongée linéaire, chaque intervalle de surface et la désaturation compressés (`echelleMorceaux` dans graphiques.js).
+- « Jusqu'à désaturation » : **commence à l'immersion de la plongée choisie** (état initial,
+  azote résiduel compris), linéaire jusqu'à la sortie puis compressé (logarithmique) ; pour une
+  plongée qui n'est pas la dernière, s'arrête à l'immersion suivante (« avec l'intervalle de surface »).
+- « Toutes » : axe par morceaux — chaque plongée linéaire, chaque intervalle de surface et la
+  désaturation compressés (`echelleMorceaux` dans graphiques.js).

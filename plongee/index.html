@@ -227,12 +227,6 @@
         <div class="carte resume" id="resume" aria-live="polite"></div>
         <ul class="alertes" id="alertes"></ul>
 
-        <div class="carte">
-          <h3 class="titre-carte">Profil de plongée</h3>
-          <div class="profil-conteneur" id="profil"></div>
-          <p class="legende-profil"><span class="trait trait-prof"></span> profondeur <span class="trait trait-plafond"></span> plafond (GF courant) <span class="aide-inline">— chiffres : minutes de palier</span></p>
-        </div>
-
         <div class="carte sorties">
           <div class="barre-sortie">
             <div class="onglets" role="tablist" aria-label="Affichage des charges">
@@ -251,32 +245,27 @@
           </div>
           <p class="aide" id="aide-unite"></p>
 
-          <div role="tabpanel" id="panneau-tableau" aria-labelledby="onglet-tableau">
-            <div class="outils-tableau">
-              <div class="legende-chaleur" id="legende-chaleur"></div>
-              <button type="button" class="bouton secondaire" id="export-csv">
-                <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                Exporter en CSV
-              </button>
+          <div class="outils-affichage">
+            <div class="champ" id="choix-plongee" role="radiogroup" aria-labelledby="titre-plongee" hidden>
+              <span class="etiquette" id="titre-plongee">Plongée affichée</span>
+              <div class="segments" id="segments-plongee"></div>
             </div>
-            <div class="defilement-tableau" id="tableau" tabindex="0" role="region" aria-label="Tableau des charges, défilement horizontal"></div>
+            <div class="champ" role="radiogroup" aria-labelledby="titre-echelle">
+              <span class="etiquette" id="titre-echelle">Durée affichée</span>
+              <div class="segments">
+                <label><input type="radio" name="echelle" value="plongee"><span>Plongée</span></label>
+                <label><input type="radio" name="echelle" value="desat"><span id="libelle-desat">Jusqu’à désaturation</span></label>
+              </div>
+            </div>
           </div>
 
-          <div role="tabpanel" id="panneau-courbes" aria-labelledby="onglet-courbes" hidden>
+          <div id="reglages-courbes" hidden>
             <div class="outils-courbes">
               <div class="champ" role="radiogroup" aria-labelledby="titre-mode">
                 <span class="etiquette" id="titre-mode">Présentation</span>
                 <div class="segments">
                   <label><input type="radio" name="mode" value="superpose"><span>Superposées</span></label>
                   <label><input type="radio" name="mode" value="multiples"><span>Par compartiment</span></label>
-                </div>
-              </div>
-              <div class="champ" role="radiogroup" aria-labelledby="titre-echelle">
-                <span class="etiquette" id="titre-echelle">Durée affichée</span>
-                <div class="segments">
-                  <label><input type="radio" name="echelle" value="plongee"><span>Plongée</span></label>
-                  <label><input type="radio" name="echelle" value="desat"><span>Jusqu’à désaturation</span></label>
-                  <label id="echelle-successive" hidden><input type="radio" name="echelle" value="successive"><span>Avec les plongées précédentes</span></label>
                 </div>
               </div>
             </div>
@@ -290,6 +279,28 @@
               </div>
               <div class="puces" id="puces"></div>
             </fieldset>
+          </div>
+
+          <figure class="bloc-profil">
+            <figcaption class="titre-profil">Profil de plongée
+              <span class="legende-profil"><span class="trait trait-prof"></span> profondeur <span class="trait trait-plafond"></span> plafond (GF courant) <span class="aide-inline">· chiffres : minutes de palier</span></span>
+            </figcaption>
+            <div class="profil-conteneur" id="profil"></div>
+          </figure>
+
+          <div role="tabpanel" id="panneau-tableau" aria-labelledby="onglet-tableau">
+            <div class="outils-tableau">
+              <div class="legende-chaleur" id="legende-chaleur"></div>
+              <button type="button" class="bouton secondaire" id="export-csv">
+                <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Exporter en CSV
+              </button>
+            </div>
+            <div class="defilement-tableau" id="tableau" tabindex="0" role="region" aria-label="Tableau des charges, défilement horizontal"></div>
+          </div>
+
+          <div role="tabpanel" id="panneau-courbes" aria-labelledby="onglet-courbes" hidden>
+            <p class="titre-charges">Charge d’azote des compartiments</p>
             <div id="courbes" class="courbes-conteneur"></div>
           </div>
         </div>

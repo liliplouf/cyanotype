@@ -85,13 +85,16 @@ export function domaineRond(min, max, cible = 5) {
  * (x ∝ ln(1 + (t − pivot)/tau)) : la plongée reste lisible et les heures de désaturation
  * tiennent sur le même axe.
  */
-export function echelleTemps({ tMin, tMax, x0, x1, mode = 'lineaire', pivot, fraction = 0.4, tau = 10, morceaux }) {
+export function echelleTemps({ tMin, tMax, x0, x1, mode = 'lineaire', pivot, fraction = 0.4, tau = 10, morceaux, origine = 0 }) {
   if (mode === 'morceaux' && Array.isArray(morceaux) && morceaux.some((p) => p.fin > p.debut && p.part > 0)) {
-    return echelleMorceaux(morceaux, x0, x1);
+    const f = echelleMorceaux(morceaux, x0, x1);
+    f.origine = 0;
+    return f;
   }
   if (mode !== 'mixte' || !(pivot > tMin) || !(pivot < tMax)) {
     const f = echelleLineaire(tMin, tMax, x0, x1);
     f.mode = 'lineaire';
+    f.origine = origine;
     return f;
   }
   const xp = x0 + (x1 - x0) * fraction;
@@ -104,6 +107,7 @@ export function echelleTemps({ tMin, tMax, x0, x1, mode = 'lineaire', pivot, fra
   f.mode = 'mixte';
   f.pivot = pivot;
   f.xPivot = xp;
+  f.origine = origine;
   return f;
 }
 
@@ -168,11 +172,13 @@ export function libelleTemps(t) {
 export function graduationsTemps(ech, { ecartMin = 44 } = {}) {
   const [tMin, tMax] = ech.domaine;
   const largeur = Math.abs(ech.plage[1] - ech.plage[0]);
+  // Les libellés comptent depuis `origine` (immersion de la plongée affichée).
+  const o = ech.mode === 'morceaux' ? 0 : ech.origine || 0;
   const res = [];
   const ajouter = (t) => {
     const x = ech(t);
     if (res.some((g) => Math.abs(g.x - x) < ecartMin)) return;
-    res.push({ t, x, libelle: libelleTemps(t) });
+    res.push({ t, x, libelle: libelleTemps(t - o) });
   };
   if (ech.mode === 'morceaux') {
     // Priorité : immersion, puis graduations de la plongée courante, repères horaires après la
@@ -195,8 +201,8 @@ export function graduationsTemps(ech, { ecartMin = 44 } = {}) {
   const largeurLin = ech.mode === 'mixte' ? Math.abs(ech.xPivot - ech.plage[0]) : largeur;
   const nb = Math.max(1, Math.floor(largeurLin / ecartMin));
   const pas = PAS_MINUTES.find((p) => (tFinLin - tMin) / p <= nb) || 1440;
-  for (let t = Math.ceil(tMin / pas) * pas; t <= tFinLin + 1e-9; t += pas) ajouter(t);
-  if (ech.mode === 'mixte') REPERES_HEURES.filter((t) => t > ech.pivot && t <= tMax).forEach(ajouter);
+  for (let t = o + Math.ceil((tMin - o) / pas - 1e-9) * pas; t <= tFinLin + 1e-9; t += pas) ajouter(t);
+  if (ech.mode === 'mixte') REPERES_HEURES.map((r) => o + r).filter((t) => t > ech.pivot && t <= tMax).forEach(ajouter);
   return res.sort((a, b) => a.t - b.t);
 }
 
@@ -343,41 +349,119 @@ function html(nom, classe, parent, contenu) {
 
 let idUnique = 0;
 
+/** Plongées précédentes du résultat (liste, éventuellement vide). */
+export function plongeesPrecedentes(res) {
+  if (Array.isArray(res.plongeesPrecedentes) && res.plongeesPrecedentes.length) return res.plongeesPrecedentes;
+  return res.plongeePrecedente ? [{ numero: 1, ...res.plongeePrecedente }] : [];
+}
+
+/** Nombre total de plongées simulées (précédentes + dernière). */
+export function nombrePlongees(res) {
+  return plongeesPrecedentes(res).length + 1;
+}
+
 /**
- * Fenêtre de temps pour l'option d'échelle choisie.
- * - 'plongee' : de l'immersion à un peu après la sortie (linéaire) ;
- * - 'desat' : de l'immersion de la plongée courante (état initial, azote résiduel compris)
- *   jusqu'à la désaturation, linéaire jusqu'à la sortie puis compressé ;
- * - 'successive' (plongée précédente seulement, sinon comme 'desat') : axe par morceaux,
- *   plongée précédente et plongée courante linéaires chacune, intervalle et surface compressés.
+ * Plongée affichée : 'toutes' (s'il y a plusieurs plongées) ou un numéro valide (1…N).
+ * Toute autre valeur (absente, hors limites) désigne la dernière plongée.
  */
-export function fenetreTemps(res, echelle) {
+export function plongeeEffective(res, plongee) {
+  const N = nombrePlongees(res);
+  if (plongee === 'toutes') return N > 1 ? 'toutes' : N;
+  const n = Number(plongee);
+  return Number.isInteger(n) && n >= 1 && n <= N ? n : N;
+}
+
+/**
+ * Bornes [début, fin) d'une plongée : de son immersion à l'immersion suivante (ou à la fin de la
+ * simulation pour la dernière). 'toutes' : toute la simulation.
+ */
+export function bornesPlongee(res, plongee) {
+  const precs = plongeesPrecedentes(res);
+  const k = plongeeEffective(res, plongee);
+  if (k === 'toutes') return [-Infinity, Infinity];
+  if (k > precs.length) return [0, Infinity];
+  const pr = precs[k - 1];
+  const debut = k === 1 ? -Infinity : pr.debut;
+  return [debut, k < precs.length ? precs[k].debut : 0];
+}
+
+/**
+ * Fenêtre de temps pour l'échelle et la plongée choisies.
+ * - plongée n (une seule) : de son immersion à un peu après sa sortie (« plongee », linéaire), ou
+ *   jusqu'à l'immersion suivante / la désaturation (« desat », linéaire puis compressé) ;
+ *   les libellés comptent depuis l'immersion de cette plongée (`origine`) ;
+ * - 'toutes' : axe par morceaux, chaque plongée linéaire, intervalles de surface compressés, puis
+ *   la surface finale (compressée jusqu'à désaturation, ou courte avec « plongee »).
+ * `plongee` absent : dernière plongée. L'ancienne échelle 'successive' vaut « toutes, desat ».
+ */
+export function fenetreTemps(res, echelle, plongee) {
+  if (echelle === 'successive') { echelle = 'desat'; plongee = 'toutes'; }
   const ech = res.echantillons;
   const tSortie = res.resume.dureeTotale;
   const tFin = ech[ech.length - 1].t;
-  const precs = Array.isArray(res.plongeesPrecedentes) && res.plongeesPrecedentes.length
-    ? res.plongeesPrecedentes
-    : res.plongeePrecedente ? [res.plongeePrecedente] : [];
-  if (echelle === 'successive' && precs.length && ech[0].t < 0) {
-    // Chaque plongée sur une partie linéaire, chaque intervalle de surface compressé.
+  const precs = plongeesPrecedentes(res);
+  const N = precs.length + 1;
+  const k = plongeeEffective(res, plongee);
+  const marge = (duree) => Math.max(5, Math.round(duree * 0.12));
+  if (k === 'toutes' && ech[0].t < 0) {
     const debut = Math.min(precs[0].debut, ech[0].t);
     const morceaux = [];
-    precs.forEach((pr, k) => {
-      const d0 = k === 0 ? debut : pr.debut;
+    precs.forEach((pr, j) => {
+      const d0 = j === 0 ? debut : pr.debut;
       const ratio = (pr.sortie - d0) / Math.max(1, tSortie);
       morceaux.push({ debut: d0, fin: pr.sortie, type: 'lineaire', part: 0.24 * Math.min(1.5, Math.max(0.6, ratio)), role: 'precedente' });
-      morceaux.push({ debut: pr.sortie, fin: k + 1 < precs.length ? precs[k + 1].debut : 0, type: 'log', part: 0.1, tau: 10, role: 'intervalle' });
+      morceaux.push({ debut: pr.sortie, fin: j + 1 < precs.length ? precs[j + 1].debut : 0, type: 'log', part: 0.1, tau: 10, role: 'intervalle' });
     });
-    morceaux.push(
-      { debut: 0, fin: tSortie, type: 'lineaire', part: 0.3, role: 'plongee' },
-      { debut: tSortie, fin: tFin, type: 'log', part: 0.32, tau: 10, role: 'surface' },
-    );
-    return { tMin: debut, tMax: tFin, mode: 'morceaux', pivot: tSortie, morceaux };
+    morceaux.push({ debut: 0, fin: tSortie, type: 'lineaire', part: 0.3, role: 'plongee' });
+    if (echelle === 'desat') morceaux.push({ debut: tSortie, fin: tFin, type: 'log', part: 0.32, tau: 10, role: 'surface' });
+    else morceaux.push({ debut: tSortie, fin: tSortie + marge(tSortie), type: 'lineaire', part: 0.04, role: 'surface' });
+    const tMax = morceaux[morceaux.length - 1].fin;
+    return { tMin: debut, tMax, mode: 'morceaux', pivot: tSortie, morceaux, origine: 0, numero: null, nbPlongees: N };
   }
-  if (echelle === 'desat' || echelle === 'successive') {
-    return { tMin: 0, tMax: tFin, mode: 'mixte', pivot: tSortie };
+  if (typeof k === 'number' && k < N) {
+    const pr = precs[k - 1];
+    const d0 = k === 1 ? Math.min(pr.debut, ech[0].t) : pr.debut;
+    const suivante = k < precs.length ? precs[k].debut : 0;
+    const duree = pr.sortie - d0;
+    if (echelle === 'desat' && suivante > pr.sortie) {
+      return { tMin: d0, tMax: suivante, mode: 'mixte', pivot: pr.sortie, origine: d0, numero: k, nbPlongees: N };
+    }
+    return { tMin: d0, tMax: Math.min(suivante, pr.sortie + marge(duree)), mode: 'lineaire', pivot: pr.sortie, origine: d0, numero: k, nbPlongees: N };
   }
-  return { tMin: 0, tMax: tSortie + Math.max(5, Math.round(tSortie * 0.12)), mode: 'lineaire', pivot: tSortie };
+  if (echelle === 'desat') {
+    return { tMin: 0, tMax: tFin, mode: 'mixte', pivot: tSortie, origine: 0, numero: N, nbPlongees: N };
+  }
+  return { tMin: 0, tMax: tSortie + marge(tSortie), mode: 'lineaire', pivot: tSortie, origine: 0, numero: N, nbPlongees: N };
+}
+
+/** Numéro de la plongée en cours (ou dont on est sorti) à l'instant t. */
+export function plongeeA(res, t) {
+  const precs = plongeesPrecedentes(res);
+  for (let j = precs.length - 1; j >= 0; j--) {
+    const fin = j + 1 < precs.length ? precs[j + 1].debut : 0;
+    if (t >= precs[j].debut - 1e-9 && t < fin - 1e-9) return { numero: j + 1, origine: precs[j].debut };
+  }
+  if (precs.length && t < precs[0].debut) return { numero: 1, origine: precs[0].debut };
+  return { numero: precs.length + 1, origine: 0 };
+}
+
+/** Instant lisible : « 12 min », ou « plongée 2 · 12 min » quand plusieurs plongées sont tracées. */
+export function instantLisible(res, t, fen) {
+  if (fen && fen.numero) return formatInstant(t - (fen.origine || 0));
+  const { numero, origine } = plongeeA(res, t);
+  return nombrePlongees(res) > 1 ? `plongée ${numero} · ${formatInstant(t - origine)}` : formatInstant(t);
+}
+
+/** Titre de l'axe du temps selon le mode et la plongée affichée. */
+function titreAxeTemps(x, fen, largeur) {
+  const court = largeur < 520;
+  const depuis = fen.numero && fen.nbPlongees > 1 ? `temps depuis l’immersion de la plongée ${fen.numero}` : 'temps depuis l’immersion';
+  if (x.mode === 'mixte') return court ? 'temps (compressé après la sortie)' : `${depuis} (min, puis heures — échelle compressée après la sortie)`;
+  if (x.mode === 'morceaux') {
+    return court ? 'temps (intervalles de surface compressés)'
+      : 'temps depuis l’immersion de la dernière plongée (min) — intervalles de surface et désaturation compressés';
+  }
+  return `${depuis} (min)`;
 }
 
 /** Échantillons dans la fenêtre (avec un point de part et d'autre pour tracer jusqu'au bord). */
@@ -412,8 +496,8 @@ export function rendreCourbes(conteneur, res, opts) {
   const visibles = opts.visibles.slice().sort((a, b) => a - b);
   const largeur = Math.max(280, Math.round(conteneur.clientWidth || 600));
   const hauteur = largeur < 520 ? 300 : 380;
-  const m = { g: 46, d: 40, h: 22, b: 34 };
-  const fen = fenetreTemps(res, opts.echelle);
+  const m = { ...MARGES_TEMPS, h: 22, b: 34 };
+  const fen = fenetreTemps(res, opts.echelle, opts.plongee);
   const ech = echantillonsFenetre(res.echantillons, fen.tMin, fen.tMax);
   const x = echelleTemps({ ...fen, x0: m.g, x1: largeur - m.d });
   const dom = domaineY(ech, opts.unite, visibles.length ? visibles : [...Array(16).keys()], { psurf: res.psurf, gfHaut: opts.gfHaut });
@@ -457,12 +541,7 @@ export function rendreCourbes(conteneur, res, opts) {
     el('line', { x1: g.x, x2: g.x, y1: hauteur - m.b, y2: hauteur - m.b + 4, class: 'ligne-axe' }, gx);
     texte(gx, g.x, hauteur - m.b + 16, g.libelle, { 'text-anchor': 'middle' });
   }
-  const titresAxe = {
-    lineaire: 'temps depuis l’immersion (min)',
-    mixte: largeur < 520 ? 'temps (compressé après la sortie)' : 'temps depuis l’immersion (min, puis heures — échelle compressée après la sortie)',
-    morceaux: largeur < 520 ? 'temps (intervalle et surface compressés)' : 'temps depuis l’immersion (min) — intervalle de surface et désaturation compressés',
-  };
-  texte(gx, m.g, hauteur - 3, titresAxe[x.mode] || titresAxe.lineaire, { class: 'titre-axe' });
+  texte(gx, m.g, hauteur - 3, titreAxeTemps(x, fen, largeur), { class: 'titre-axe' });
   if (x.mode === 'mixte') {
     el('line', { x1: x.xPivot, x2: x.xPivot, y1: m.h, y2: hauteur - m.b, class: 'repere-sortie' }, svg);
     texte(svg, x.xPivot + 4, m.h + 11, 'sortie', { class: 'etiquette-ref' });
@@ -470,7 +549,7 @@ export function rendreCourbes(conteneur, res, opts) {
     for (const inter of x.morceaux.filter((p) => p.role === 'intervalle')) {
       el('rect', { x: inter.xa, y: m.h, width: Math.max(0, inter.xb - inter.xa), height: hauteur - m.h - m.b, class: 'zone-intervalle' }, svg);
     }
-    for (const [t, lib] of [[0, 'immersion'], [res.resume.dureeTotale, 'sortie']]) {
+    for (const [t, lib] of [[0, 'immersion'], [res.resume.dureeTotale, 'sortie']].filter(([t]) => t <= x.domaine[1])) {
       const xv = x(t);
       el('line', { x1: xv, x2: xv, y1: m.h, y2: hauteur - m.b, class: 'repere-sortie' }, svg);
       if (largeur >= 420 || lib === 'sortie') texte(svg, xv + 4, m.h + 11, lib, { class: 'etiquette-ref' });
@@ -501,11 +580,11 @@ export function rendreCourbes(conteneur, res, opts) {
     html('span', 'ech-ref', l).setAttribute('aria-hidden', 'true');
     l.append(r.libelle);
   }
-  if (res.plongeePrecedente && x.mode !== 'morceaux') {
-    html('span', 'note-residuel', leg, 'Les courbes partent de l’immersion de la dernière plongée, avec l’azote résiduel des plongées précédentes (choisir « Avec les plongées précédentes » pour les voir).');
+  if (fen.numero && fen.numero > 1) {
+    html('span', 'note-residuel', leg, `Les courbes partent de l’immersion de la plongée ${fen.numero}, avec l’azote résiduel des plongées précédentes (choisir « Toutes » pour les voir).`);
   }
 
-  installerCurseur({ svg, figure, ech, x, hauteur, m, largeur, rendreInfo: (e) => infoInstant(e, visibles, opts.unite), points: (e) => visibles.map((i) => ({ cy: y(e[opts.unite][i]), i })) });
+  installerCurseur({ svg, figure, ech, x, hauteur, m, largeur, rendreInfo: (e) => infoInstant(e, visibles, opts.unite, instantLisible(res, e.t, fen)), points: (e) => visibles.map((i) => ({ cy: y(e[opts.unite][i]), i })) });
 }
 
 /** Abscisse des étiquettes de référence : bord droit du tracé. */
@@ -514,10 +593,10 @@ function x0Etiquette(x, m, largeur) {
 }
 
 /** Contenu de l'info-bulle : instant, profondeur, valeurs des compartiments visibles. */
-function infoInstant(e, visibles, cleUnite) {
+function infoInstant(e, visibles, cleUnite, quand) {
   const frag = document.createDocumentFragment();
   const tete = html('p', 'info-tete', frag);
-  html('strong', null, tete, formatInstant(e.t));
+  html('strong', null, tete, quand ?? formatInstant(e.t));
   tete.append(` · ${formatNombre(e.profondeur, 1)} m`);
   if (e.plafond > 0) tete.append(` · plafond ${formatNombre(e.plafond, 1)} m`);
   const liste = html('ul', 'info-valeurs', frag);
@@ -591,7 +670,7 @@ function installerCurseur({ svg, figure, ech, x, hauteur, m, largeur, rendreInfo
 
 /** Petits multiples : un graphique par compartiment, échelles communes, curseur synchronisé. */
 function rendreMultiples(conteneur, res, opts) {
-  const fen = fenetreTemps(res, opts.echelle);
+  const fen = fenetreTemps(res, opts.echelle, opts.plongee);
   const ech = echantillonsFenetre(res.echantillons, fen.tMin, fen.tMax);
   const tous = [...Array(16).keys()];
   const dom = domaineY(ech, opts.unite, tous, { psurf: res.psurf, gfHaut: opts.gfHaut });
@@ -651,7 +730,7 @@ function rendreMultiples(conteneur, res, opts) {
       c.point.setAttribute('visibility', 'visible');
       c.val.textContent = `${formatValeur(e[opts.unite][c.i], opts.unite)}`;
     }
-    legende.textContent = `À ${formatInstant(e.t)} (${formatNombre(e.profondeur, 1)} m) — compartiment directeur : C${e.directeur}`;
+    legende.textContent = `À ${instantLisible(res, e.t, fen)} (${formatNombre(e.profondeur, 1)} m) — compartiment directeur : C${e.directeur}`;
   };
   const legende = html('p', 'legende-multiples', null, 'Survolez ou touchez un graphique pour lire les valeurs au même instant dans les 16 compartiments.');
   conteneur.insertBefore(legende, grille);
@@ -666,36 +745,60 @@ function rendreMultiples(conteneur, res, opts) {
   }
 }
 
+/** Marges horizontales communes au profil et aux courbes superposées (axes alignés). */
+export const MARGES_TEMPS = Object.freeze({ g: 46, d: 40 });
+
 /**
- * Petit profil de plongée : profondeur et plafond en fonction du temps, paliers annotés.
+ * Profil de plongée : profondeur et plafond en fonction du temps, paliers annotés. Même fenêtre
+ * de temps et mêmes marges horizontales que les courbes (`opts.echelle`, `opts.plongee`), pour
+ * que les deux graphiques, posés l'un sous l'autre, partagent le même axe du temps.
  */
-export function rendreProfil(conteneur, res) {
+export function rendreProfil(conteneur, res, opts = {}) {
   conteneur.replaceChildren();
   const largeur = Math.max(260, Math.round(conteneur.clientWidth || 500));
-  const hauteur = 150;
-  const m = { g: 34, d: 10, h: 10, b: 24 };
-  const tSortie = res.resume.dureeTotale;
-  const ech = res.echantillons.filter((e) => e.t >= 0 && e.t <= tSortie + 0.5);
+  const hauteur = largeur < 520 ? 128 : 150;
+  const m = { ...MARGES_TEMPS, h: 22, b: 22 };
+  const fen = fenetreTemps(res, opts.echelle || 'plongee', opts.plongee);
+  const ech = echantillonsFenetre(res.echantillons, fen.tMin, fen.tMax);
   if (!ech.length) return;
-  const x = echelleLineaire(0, Math.max(1, tSortie), m.g, largeur - m.d);
-  const profMax = domaineRond(0, Math.max(5, res.resume.profondeurMax), 4)[1];
+  const x = echelleTemps({ ...fen, x0: m.g, x1: largeur - m.d });
+  const profMax = domaineRond(0, Math.max(5, ...ech.map((e) => e.profondeur)), 4)[1];
   const y = echelleLineaire(0, profMax, m.h, hauteur - m.b);
+  const nom = fen.numero && fen.nbPlongees > 1 ? `de la plongée ${fen.numero}` : fen.numero ? '' : 'de toutes les plongées';
   const svg = el('svg', { viewBox: `0 0 ${largeur} ${hauteur}`, width: largeur, height: hauteur, class: 'profil', role: 'img',
-    'aria-label': `Profil de plongée : ${formatNombre(res.resume.profondeurMax)} m maximum, sortie à ${formatDuree(tSortie)}.` }, conteneur);
-  for (const v of graduationsLineaires(0, profMax, 4)) {
+    'aria-label': `Profil ${nom} : ${formatNombre(Math.max(...ech.map((e) => e.profondeur)))} m maximum.` }, conteneur);
+  const clipId = `clip-${++idUnique}`;
+  const clip = el('clipPath', { id: clipId }, el('defs', {}, svg));
+  el('rect', { x: m.g, y: 0, width: largeur - m.g - m.d, height: hauteur - m.b + 1 }, clip);
+  if (x.mode === 'morceaux') {
+    for (const inter of x.morceaux.filter((p) => p.role === 'intervalle')) {
+      el('rect', { x: inter.xa, y: m.h, width: Math.max(0, inter.xb - inter.xa), height: hauteur - m.h - m.b, class: 'zone-intervalle' }, svg);
+    }
+  }
+  for (const v of graduationsLineaires(0, profMax, 3)) {
     el('line', { x1: m.g, x2: largeur - m.d, y1: y(v), y2: y(v), class: 'grille' }, svg);
-    texte(svg, m.g - 5, y(v) + 4, `${v}`, { 'text-anchor': 'end', class: 'axe-mini' });
+    texte(svg, m.g - 6, y(v) + 4, `${v}`, { 'text-anchor': 'end', class: 'axe-mini' });
   }
-  for (const g of graduationsTemps(x, { ecartMin: 40 })) texte(svg, g.x, hauteur - 6, g.libelle, { 'text-anchor': 'middle', class: 'axe-mini' });
-  texte(svg, largeur - m.d, hauteur - 6, 'min', { 'text-anchor': 'end', class: 'axe-mini' });
+  texte(svg, 4, 11, 'prof. (m)', { class: 'titre-axe' });
+  for (const g of graduationsTemps(x, { ecartMin: largeur < 520 ? 40 : 52 })) {
+    texte(svg, g.x, hauteur - 6, g.libelle, { 'text-anchor': 'middle', class: 'axe-mini' });
+  }
+  if (x.mode === 'mixte') el('line', { x1: x.xPivot, x2: x.xPivot, y1: m.h, y2: hauteur - m.b, class: 'repere-sortie' }, svg);
   const pts = ech.map((e) => [x(e.t), y(e.profondeur)]);
-  el('path', { d: `${cheminLigne(pts)}L${pts[pts.length - 1][0]} ${y(0)}L${pts[0][0]} ${y(0)}Z`, class: 'profil-aire' }, svg);
-  el('path', { d: cheminLigne(pts), class: 'profil-ligne' }, svg);
+  const g = el('g', { 'clip-path': `url(#${clipId})` }, svg);
+  el('path', { d: `${cheminLigne(pts)}L${pts[pts.length - 1][0]} ${y(0)}L${pts[0][0]} ${y(0)}Z`, class: 'profil-aire' }, g);
+  el('path', { d: cheminLigne(pts), class: 'profil-ligne' }, g);
   if (ech.some((e) => e.plafond > 0)) {
-    el('path', { d: cheminLigne(ech.map((e) => [x(e.t), e.plafond > 0 ? y(e.plafond) : NaN])), class: 'profil-plafond' }, svg);
+    el('path', { d: cheminLigne(ech.map((e) => [x(e.t), e.plafond > 0 ? y(e.plafond) : NaN])), class: 'profil-plafond' }, g);
   }
-  for (const p of res.paliers) {
+  // Minutes de palier de chaque plongée visible (étiquette seulement si elle a la place).
+  const paliers = [...plongeesPrecedentes(res).flatMap((p) => p.paliers || []), ...res.paliers]
+    .filter((p) => p.debut >= fen.tMin - 1e-9 && p.debut + p.duree <= fen.tMax + 1e-9);
+  let xPrec = -Infinity;
+  for (const p of paliers.sort((a, b) => a.debut - b.debut)) {
     const xm = x(p.debut + p.duree / 2);
-    texte(svg, xm, y(p.profondeur) + 15, `${p.duree}′`, { 'text-anchor': 'middle', class: 'etiquette-palier' });
+    if (xm - xPrec < 14) continue;
+    xPrec = xm;
+    texte(svg, xm, Math.min(hauteur - m.b - 2, y(p.profondeur) + 13), `${p.duree}′`, { 'text-anchor': 'middle', class: 'etiquette-palier' });
   }
 }
