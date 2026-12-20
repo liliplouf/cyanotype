@@ -12,6 +12,7 @@ import {
   echelleLineaire, echelleTemps, graduationsLineaires, graduationsTemps, domaineRond, pasRond, indiceProche,
   cheminLigne, domaineY, couleurCompartiment, oklchVersHex, contraste, cssCouleursCompartiments, libelleTemps,
   equilibreSurface, formatValeur, fenetreTemps, echelleMorceaux,
+  nombrePlongees, plongeeEffective, bornesPlongee,
 } from '../plongee/js/graphiques.js';
 import { planifier as planifierReel } from '../plongee/js/planificateur.js';
 import {
@@ -563,5 +564,64 @@ describe('moteur factice conforme au contrat', () => {
     const r = planifierFactice({ niveaux: [] });
     assert.equal(r.ok, false);
     assert.ok(r.erreurs.length);
+  });
+});
+
+describe('affichage par plongée (profil, courbes, tableau)', () => {
+  const res = planifierReel({
+    niveaux: [{ profondeur: 40, duree: 15 }],
+    plongeesPrecedentes: [{ niveaux: [{ profondeur: 40, duree: 18 }], gaz: { o2: 0.21 }, intervalle: 120 }],
+  });
+
+  test('plongeeEffective : numéro valide, « toutes », sinon la dernière', () => {
+    assert.equal(nombrePlongees(res), 2);
+    assert.equal(plongeeEffective(res, 1), 1);
+    assert.equal(plongeeEffective(res, '2'), 2);
+    assert.equal(plongeeEffective(res, 'toutes'), 'toutes');
+    assert.equal(plongeeEffective(res, 7), 2);
+    assert.equal(plongeeEffective(res, undefined), 2);
+    const seule = planifierReel({ niveaux: [{ profondeur: 20, duree: 20 }] });
+    assert.equal(plongeeEffective(seule, 'toutes'), 1);
+  });
+
+  test('plongée 1 : fenêtre de son immersion à sa sortie (ou à la plongée 2), libellés depuis son immersion', () => {
+    const pr = res.plongeesPrecedentes[0];
+    const f = fenetreTemps(res, 'plongee', 1);
+    assert.equal(f.numero, 1);
+    assert.equal(f.tMin, pr.debut);
+    assert.equal(f.origine, pr.debut);
+    assert.ok(f.tMax > pr.sortie && f.tMax < 0);
+    const x = echelleTemps({ ...f, x0: 0, x1: 600 });
+    const g = graduationsTemps(x);
+    assert.equal(g[0].libelle, '0');
+    assert.ok(g.every((t) => !t.libelle.includes('−')), 'pas de temps négatifs affichés');
+    const d = fenetreTemps(res, 'desat', 1);
+    assert.equal(d.mode, 'mixte');
+    assert.equal(d.tMax, 0); // jusqu'à l'immersion de la plongée 2
+    assert.equal(d.pivot, pr.sortie);
+  });
+
+  test('plongée 2 et « toutes »', () => {
+    const f2 = fenetreTemps(res, 'plongee', 2);
+    assert.equal(f2.tMin, 0);
+    assert.equal(f2.numero, 2);
+    const t = fenetreTemps(res, 'plongee', 'toutes');
+    assert.equal(t.mode, 'morceaux');
+    assert.equal(t.tMin, res.plongeesPrecedentes[0].debut);
+    assert.ok(t.tMax > res.resume.dureeTotale && t.tMax < res.resume.dureeTotale + 30);
+    const td = fenetreTemps(res, 'desat', 'toutes');
+    assert.equal(td.tMax, res.echantillons[res.echantillons.length - 1].t);
+  });
+
+  test('bornesPlongee découpe le tableau plongée par plongée', () => {
+    const [a0, a1] = bornesPlongee(res, 1);
+    const [b0, b1] = bornesPlongee(res, 2);
+    const l1 = res.tableau.filter((l) => l.t >= a0 && l.t < a1);
+    const l2 = res.tableau.filter((l) => l.t >= b0 && l.t < b1);
+    assert.ok(l1.every((l) => l.libelle.startsWith('Plongée 1')));
+    assert.ok(l2.some((l) => l.libelle.startsWith('Plongée 2')));
+    assert.ok(l2.some((l) => l.libelle.startsWith('Surface')));
+    assert.equal(l1.length + l2.length, res.tableau.length);
+    assert.deepEqual(bornesPlongee(res, 'toutes'), [-Infinity, Infinity]);
   });
 });

@@ -393,8 +393,16 @@ input[aria-invalid="true"] { border-color: var(--danger-bord); border-width: 2px
 .alerte-danger { background: var(--danger-fond); border-color: var(--danger-bord); color: var(--danger-encre); }
 
 .titre-carte { margin: 0 0 6px; font-size: 1rem; }
-.profil-conteneur { width: 100%; min-height: 150px; }
-.legende-profil { margin: 4px 0 0; font-size: .8rem; color: var(--attenue); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.profil-conteneur { width: 100%; min-height: 128px; }
+.outils-affichage { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
+.outils-affichage .champ { margin-top: 0; }
+.bloc-profil { margin: 12px 0 0; }
+.titre-profil, .titre-charges {
+  margin: 0 0 2px; font-weight: 700; font-size: .9rem;
+  display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline;
+}
+.titre-charges { margin-top: 2px; }
+.legende-profil { font-weight: 400; font-size: .78rem; color: var(--attenue); display: inline-flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .trait { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid var(--graph-profil-ligne); vertical-align: middle; }
 .trait-plafond { border-top: 2px dashed var(--graph-plafond); }
 
@@ -604,7 +612,7 @@ a.sigle:hover abbr, a.sigle:focus-visible abbr { text-decoration-style: solid; }
 }
 
 @media print {
-  .formulaire, .onglets, .outils-courbes, .choix-compartiments, #export-csv, .evitement { display: none !important; }
+  .formulaire, .onglets, .outils-courbes, .outils-affichage, .choix-compartiments, #export-csv, .evitement { display: none !important; }
   .disposition { display: block; }
   .defilement-tableau { max-height: none; overflow: visible; }
 }

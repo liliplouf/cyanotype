@@ -34,16 +34,20 @@ désaturation complète. Utilisable sur ordinateur et sur téléphone, mode somb
   maximales, jusqu'à 3 gaz de déco, **acclimatation** après une arrivée récente en altitude, seuil de désaturation.
 - **Résultat** : paliers en gros caractères, DTR, durée totale, NDL, désaturation, délai
   **avion / col**, CNS et OTU, gaz restant, alertes (MOD dépassée, > 40 m à l'air, > 60 m,
-  remontée trop rapide, plafond franchi, toxicité de l'oxygène…), petit profil de plongée avec
-  le plafond.
+  remontée trop rapide, plafond franchi, toxicité de l'oxygène…).
+- **Plongée affichée** (dès qu'il y a plusieurs plongées) : « Plongée 1 », « Plongée 2 »… ou
+  « Toutes », au choix ; le choix vaut pour le profil, le tableau et les courbes. Les instants
+  comptent depuis l'immersion de la plongée choisie.
+- **Profil de plongée** (profondeur, plafond, minutes de palier) placé juste au-dessus du tableau
+  ou des courbes, avec le même axe du temps que les courbes (graphiques alignés).
 - **Tableau** des 16 compartiments aux instants clés (fin de descente, paliers, sortie,
   surface +10 min … +48 h, désaturation) en carte de chaleur, compartiment directeur encadré,
   **export CSV** pour Excel en français.
 - **Courbes** (SVG fait main) : toutes les courbes superposées sur le profil de profondeur, ou un
   petit graphique par compartiment ; quatre grandeurs au choix ; info-bulle au survol, au toucher
-  et au clavier ; durée affichée « plongée », « jusqu'à désaturation » ou, pour une plongée
-  successive, « avec les plongées précédentes » (chaque plongée sur une partie linéaire de l'axe,
-  intervalle et surface compressés).
+  et au clavier ; durée affichée « plongée » ou « jusqu'à désaturation » (« avec l'intervalle de
+  surface » pour une plongée qui n'est pas la dernière) ; avec « Toutes », chaque plongée occupe
+  une partie linéaire de l'axe, intervalles et surface compressés.
 - Réglages mémorisés dans le navigateur (localStorage) ; aucune donnée envoyée ailleurs, hormis
   les coordonnées transmises à Open-Meteo quand on demande « Ma position ».
 
