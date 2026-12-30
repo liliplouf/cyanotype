@@ -1,7 +1,7 @@
 // stockage.js — Mémorisation des données dans localStorage (toujours dans try/catch).
 // Navigation privée, stockage plein ou bloqué : on retombe silencieusement sur la mémoire.
 
-export const PREFIXE = 'nickel:v1:';
+export const PREFIXE = 'hl-heures:v1:';
 
 let injecte; // stockage injecté (tests) ; undefined = auto-détection
 const memoire = new Map();

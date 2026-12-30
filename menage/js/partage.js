@@ -1,12 +1,12 @@
-// partage.js — Copie de consultation dans Google Sheets, à sens unique (Nickel → feuille).
-// La gérance colle un petit script dans SA feuille ; Nickel lui envoie les onglets à réécrire.
+// partage.js — Copie de consultation dans Google Sheets, à sens unique (HL Heures → feuille).
+// La gérance colle un petit script dans SA feuille ; HL Heures lui envoie les onglets à réécrire.
 // Montants, mutuelle et coordonnées ne partent que si la case correspondante est cochée.
 // Les notes et messages ne partent jamais (ils peuvent contenir des codes d'accès).
 import {
   moisDe, employesDuMois, ficheVide, totaux, parId, nomMois, nomEmploye, formatAffectation, STATUTS, MUTUELLES,
 } from './modele.js';
 
-export const PREFIXE_ONGLET = 'Nickel ';
+export const PREFIXE_ONGLET = 'HL Heures ';
 export const OPTIONS = {
   montants: 'Taux et montants en euros',
   mutuelle: 'Mutuelle des salariés',
@@ -98,7 +98,7 @@ export async function envoyer({ url, cle }, onglets, appel = fetch) {
 }
 
 /** Script à coller dans Extensions > Apps Script de la feuille Google. */
-export const scriptGoogle = (cle) => `// Nickel : reçoit les heures et les écrit dans cette feuille.
+export const scriptGoogle = (cle) => `// HL Heures : reçoit les heures et les écrit dans cette feuille.
 // Gardez ce script pour vous : il contient votre clé.
 // Il ne modifie que les onglets dont le nom commence par « ${PREFIXE_ONGLET.trim()} ».
 const CLE = '${cle}';
@@ -109,7 +109,7 @@ function doPost(e) {
   try {
     verrou.waitLock(20000);
     const recu = JSON.parse(e.postData.contents);
-    if (recu.cle !== CLE) return repondre({ ok: false, erreur: 'Clé incorrecte : recopiez le script depuis Nickel.' });
+    if (recu.cle !== CLE) return repondre({ ok: false, erreur: 'Clé incorrecte : recopiez le script depuis HL Heures.' });
     const onglets = recu.onglets;
     if (!onglets.length || onglets.some(function (o) { return o.nom.indexOf(PREFIXE) !== 0; })) throw new Error('Onglets inattendus');
     const classeur = SpreadsheetApp.getActiveSpreadsheet();

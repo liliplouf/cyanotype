@@ -1,4 +1,4 @@
-// modele.js — Données et calculs de « Nickel » (fonctions pures, testables sous Node).
+// modele.js — Données et calculs de « HL Heures » (fonctions pures, testables sous Node).
 // Les durées sont en minutes entières, les dates en 'AAAA-MM-JJ', les mois en 'AAAA-MM'.
 // Jours de semaine : 1 = lundi … 7 = dimanche.
 
@@ -17,7 +17,7 @@ export function etatVide() {
   return {
     version: 1,
     reglages: {
-      entreprise: '', telephone: '', emailComptable: '',
+      entreprise: 'HL Propreté', telephone: '', emailComptable: '',
       minNet: null, minBrut: null, maxJour: 10, maxSemaine: 48, ecartPct: 10,
     },
     groupes: [], sites: [], societes: [], employes: [], mois: {},
@@ -29,7 +29,7 @@ export function etatVide() {
 /** Complète un état lu (sauvegarde, ancienne version) ; lève une erreur si ce n'en est pas un. */
 export function normaliser(brut) {
   if (!brut || typeof brut !== 'object' || brut.version !== 1 || !Array.isArray(brut.employes) || !Array.isArray(brut.sites)) {
-    throw new Error('Ce fichier n’est pas une sauvegarde Nickel.');
+    throw new Error('Ce fichier n’est pas une sauvegarde HL Heures.');
   }
   const vide = etatVide();
   const e = { ...vide, ...brut, reglages: { ...vide.reglages, ...brut.reglages }, partage: { ...vide.partage, ...brut.partage } };

@@ -1,4 +1,4 @@
-/* Nickel — jaune « gant de ménage », heures au stylo bleu, euros au stylo rouge, comme sur la feuille d'origine. */
+/* HL Heures — jaune « gant de ménage », heures au stylo bleu, euros au stylo rouge, comme sur la feuille d'origine. */
 :root {
   color-scheme: light dark;
   --fond: light-dark(#fff, #15141f); --creux: light-dark(#f3f3f6, #211f2f); --encre: light-dark(#1b1a2e, #f0eff7);

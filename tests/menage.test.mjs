@@ -1,4 +1,4 @@
-// Tests de « Nickel » (menage/) : durées, dates, totaux, contrôles, échanges, exports.
+// Tests de « HL Heures » (menage/) : durées, dates, totaux, contrôles, échanges, exports.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../menage/js/modele.js';
@@ -222,19 +222,19 @@ describe('partage Google Sheets', () => {
       { MimeType: {}, createTextOutput: (t) => ({ setMimeType: () => t }) });
     return { f, appel: async (_u, o) => ({ json: async () => JSON.parse(doPost({ postData: { contents: o.body } })) }) };
   }
-  test('script : écrit, retire les anciens onglets Nickel, laisse les autres', async () => {
-    const g = google(['Feuille 1', 'Nickel 2020-01']);
+  test('script : écrit, retire les anciens onglets HL Heures, laisse les autres', async () => {
+    const g = google(['Feuille 1', 'HL Heures 2020-01']);
     const e = secret();
     e.employes[0].prenom = '=1+1';
     await P.envoyer({ url: 'u', cle: 'cle1' }, P.construireOnglets(e, choix({ contacts: true }), 'x'), g.appel);
-    assert.deepEqual([...g.f.keys()].sort(), ['Feuille 1', 'Nickel 2026-11', 'Nickel Clients', 'Nickel Détail', 'Nickel Employés']);
-    assert.equal(g.f.get('Nickel 2026-11').v[3][0], "'=1+1");
-    assert.equal(g.f.get('Nickel Employés').v[1][4], "'0611");
-    assert.ok(g.f.get('Nickel Détail').v[1][1] instanceof Date);
+    assert.deepEqual([...g.f.keys()].sort(), ['Feuille 1', 'HL Heures 2026-11', 'HL Heures Clients', 'HL Heures Détail', 'HL Heures Employés']);
+    assert.equal(g.f.get('HL Heures 2026-11').v[3][0], "'=1+1");
+    assert.equal(g.f.get('HL Heures Employés').v[1][4], "'0611");
+    assert.ok(g.f.get('HL Heures Détail').v[1][1] instanceof Date);
   });
   test('script : mauvaise clé ou onglet étranger refusés, rien n’est écrit', async () => {
     const g = google(['Feuille 1']);
-    await assert.rejects(P.envoyer({ cle: 'non' }, [{ nom: 'Nickel X', entete: 1, rangs: [['a']] }], g.appel), /Clé incorrecte/);
+    await assert.rejects(P.envoyer({ cle: 'non' }, [{ nom: 'HL Heures X', entete: 1, rangs: [['a']] }], g.appel), /Clé incorrecte/);
     await assert.rejects(P.envoyer({ cle: 'cle1' }, [{ nom: 'Feuille 1', entete: 1, rangs: [['a']] }], g.appel), /inattendus/);
     assert.deepEqual([...g.f.keys()], ['Feuille 1']);
     await assert.rejects(P.envoyer({ cle: 'cle1' }, [], async () => { throw new TypeError(); }), /ne répond pas/);

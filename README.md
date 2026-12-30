@@ -128,8 +128,8 @@ charge en azote des 16 compartiments). En local : `./start.sh` puis
 http://localhost:8000/plongee/ ; en ligne : https://liliplouf.github.io/cyanotype/plongee/.
 Documentation : [`plongee/README.md`](plongee/README.md).
 
-## Autre outil du dépôt : Nickel
+## Autre outil du dépôt : HL Heures
 
-Le dossier [`menage/`](menage/) contient **Nickel**, le suivi des heures d'une entreprise de nettoyage
+Le dossier [`menage/`](menage/) contient **HL Heures**, le suivi des heures d'une entreprise de nettoyage
 (déclarations des employés, contrôles, envoi au comptable). En local : http://localhost:8000/menage/.
 Documentation : [`menage/README.md`](menage/README.md).

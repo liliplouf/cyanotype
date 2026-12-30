@@ -1,4 +1,4 @@
-# Nickel
+# HL Heures
 
 Suivi des heures d'une entreprise de nettoyage : clients, employés, déclarations, contrôles, envoi au comptable.
 
@@ -23,9 +23,9 @@ de la gérance (localStorage) : **faire des sauvegardes** (Réglages).
 ## Partage dans Google Sheets
 
 Réglages > *Relier une feuille Google* : la gérance colle un petit script (Apps Script) dans sa propre feuille, puis
-Nickel y écrit à chaque « Mettre à jour » un onglet par mois, *Détail*, *Employés* et *Clients*. Copie à sens unique, protégée
+HL Heures y écrit à chaque « Mettre à jour » un onglet par mois, *Détail*, *Employés* et *Clients*. Copie à sens unique, protégée
 par une clé secrète. Montants, mutuelle et coordonnées ne partent que si on le demande ; notes et messages jamais.
-Le script ne touche qu'aux onglets dont le nom commence par « Nickel ». Partager la feuille en **lecteur**.
+Le script ne touche qu'aux onglets dont le nom commence par « HL Heures ». Partager la feuille en **lecteur**.
 
 ## Contrôles
 

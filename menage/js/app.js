@@ -259,7 +259,7 @@ function vueReglages() {
   <div class="champs">${champ('minNet', 'Taux horaire minimum net, en €', n(r.minNet), 'id="r-mn" inputmode="decimal"')}${champ('minBrut', 'Taux horaire minimum brut, en €', n(r.minBrut), 'id="r-mb" inputmode="decimal"')}${champ('maxJour', 'Heures maximum par jour', n(r.maxJour), 'id="r-mj" inputmode="decimal" required')}${champ('maxSemaine', 'Heures maximum par semaine', n(r.maxSemaine), 'id="r-ms" inputmode="decimal" required')}${champ('ecartPct', 'Écart toléré avec le planning, en %', n(r.ecartPct), 'id="r-ec" inputmode="decimal" required')}</div>
   <div class="actions"><button class="principal">Enregistrer</button></div></form>
   <h2>Partage dans Google Sheets</h2>
-  <p>Une copie à consulter, dans une feuille Google qui vous appartient. Les changements faits dans la feuille ne reviennent pas dans Nickel et sont remplacés à la mise à jour suivante. ${etatPartage()}</p>
+  <p>Une copie à consulter, dans une feuille Google qui vous appartient. Les changements faits dans la feuille ne reviennent pas dans HL Heures et sont remplacés à la mise à jour suivante. ${etatPartage()}</p>
   ${etat.exemple ? '<p>Effacez d’abord l’exemple pour relier votre feuille.</p>' : `<fieldset><legend>Ajouter aussi à la feuille, visible par toutes les personnes invitées</legend>${Object.entries(P.OPTIONS).map(([k, t]) => `<label class="case"><input type="checkbox" id="p-${k}" data-partage="${k}" ${etat.partage[k] ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>
   <div class="actions">${boutonPartage()}<button data-a="relier">${etat.partage.url ? 'Revoir la liaison' : 'Relier une feuille Google'}</button>${etat.partage.url ? '<button data-a="delier">Ne plus partager</button>' : ''}</div>`}
   <h2>Sauvegarde</h2><p>Vos données restent dans ce navigateur, sur cet appareil. Elles n’en sortent que si vous les envoyez : comptable, Google Sheets, sauvegarde. Si vous effacez les données du navigateur ou changez d’appareil, seule une sauvegarde permet de les retrouver. ${etat.sauvegardeLe ? `Dernière sauvegarde : ${new Date(etat.sauvegardeLe).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde faite.'}</p>
@@ -498,7 +498,7 @@ const ACTIONS = {
   'copier-script': async (b) => {
     try { await navigator.clipboard.writeText(P.scriptGoogle(etat.partage.cle)); b.textContent = 'Script copié'; $('d-erreur').textContent = ''; } catch { $('d-erreur').textContent = 'Copie impossible dans ce navigateur : essayez avec Chrome, Edge ou Safari.'; }
   },
-  delier: () => confirmer('Ne plus partager ?', 'Nickel n’enverra plus rien. La feuille Google reste telle quelle : supprimez-la ou retirez les accès dans Google si besoin.', 'Ne plus partager', () => modifier((s) => { Object.assign(s.partage, M.etatVide().partage); }, { sauvegarde: true })),
+  delier: () => confirmer('Ne plus partager ?', 'HL Heures n’enverra plus rien. La feuille Google reste telle quelle : supprimez-la ou retirez les accès dans Google si besoin.', 'Ne plus partager', () => modifier((s) => { Object.assign(s.partage, M.etatVide().partage); }, { sauvegarde: true })),
   partager: async (b) => {
     b.disabled = true;
     b.textContent = 'Envoi…';
@@ -514,9 +514,9 @@ const ACTIONS = {
   },
   sauvegarder: () => {
     modifier((s) => { s.sauvegardeLe = Date.now(); }, { sauvegarde: true });
-    telecharger(`nickel-sauvegarde-${aujourdhui()}.json`, JSON.stringify(etat, null, 1), 'application/json');
+    telecharger(`hl-heures-sauvegarde-${aujourdhui()}.json`, JSON.stringify(etat, null, 1), 'application/json');
   },
-  restaurer: () => ouvrir('Restaurer une sauvegarde', `<p>${etat.employes.length || etat.sites.length ? 'Le contenu du fichier remplacera toutes les données actuelles.' : 'Choisissez votre fichier nickel-sauvegarde.'}</p><label>Fichier<input type="file" name="fichier" accept=".json,application/json" required></label>`, {
+  restaurer: () => ouvrir('Restaurer une sauvegarde', `<p>${etat.employes.length || etat.sites.length ? 'Le contenu du fichier remplacera toutes les données actuelles.' : 'Choisissez votre fichier hl-heures-sauvegarde.'}</p><label>Fichier<input type="file" name="fichier" accept=".json,application/json" required></label>`, {
     valider: 'Restaurer',
     action(d) {
       d.fichier.text().then((t) => {
@@ -526,7 +526,7 @@ const ACTIONS = {
         modifier((s) => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, neuf); });
         fermer();
         annoncer('Sauvegarde restaurée');
-      }).catch(() => { $('d-erreur').textContent = 'Ce fichier n’est pas une sauvegarde Nickel.'; });
+      }).catch(() => { $('d-erreur').textContent = 'Ce fichier n’est pas une sauvegarde HL Heures.'; });
       return false;
     },
   }),
