@@ -103,7 +103,7 @@ thead th { font-size: 14px; vertical-align: bottom; border-bottom: 2px solid var
 
 dialog { border: 0; border-radius: 14px; padding: 22px; width: min(720px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); background: var(--fond); color: var(--encre); }
 dialog::backdrop { background: #1b1a2ecc; }
-dialog h2 { margin-top: 0; } dialog .danger { margin-left: auto; }
+dialog h2 { margin-top: 0; } .etapes li { margin: 10px 0; } dialog .danger { margin-left: auto; }
 .affectation { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; background: var(--creux); border-radius: 10px; padding: 12px; margin: 8px 0; } .affectation > label { flex: 0 1 120px; } .affectation > label:first-child { flex-basis: 100%; }
 .jours { display: flex; flex-wrap: wrap; gap: 4px; } .jours label { position: relative; } .jours input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
 .jours span { display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px solid var(--trait); border-radius: 8px; background: var(--fond); font-size: 14px; } .jours :checked + span { background: var(--bleu); color: var(--fond); border-color: var(--bleu); } .jours :focus-visible + span { outline: 3px solid var(--encre); }

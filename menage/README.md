@@ -20,6 +20,13 @@ de la gérance (localStorage) : **faire des sauvegardes** (Réglages).
 6. **Comptable** : clôturer (taux et statuts figés), puis e-mail, impression ou tableaux Excel (CSV),
    salariés et sous-traitance séparés.
 
+## Partage dans Google Sheets
+
+Réglages > *Relier une feuille Google* : la gérance colle un petit script (Apps Script) dans sa propre feuille, puis
+Nickel y écrit à chaque « Mettre à jour » un onglet par mois, *Détail*, *Employés* et *Clients*. Copie à sens unique, protégée
+par une clé secrète. Montants, mutuelle et coordonnées ne partent que si on le demande ; notes et messages jamais.
+Le script ne touche qu'aux onglets dont le nom commence par « Nickel ». Partager la feuille en **lecteur**.
+
 ## Contrôles
 
 - **À corriger** (empêche la clôture) : statut, société ou taux manquant, lieu à préciser, date hors du mois,
@@ -37,5 +44,5 @@ de la gérance (localStorage) : **faire des sauvegardes** (Réglages).
 
 ## Fichiers
 
-`js/modele.js` (données, calculs), `js/controles.js`, `js/echange.js` (liens), `js/export.js`, `js/stockage.js`,
+`js/modele.js` (données, calculs), `js/controles.js`, `js/echange.js` (liens), `js/export.js`, `js/partage.js` (Google Sheets), `js/stockage.js`,
 `js/exemple.js` (fictif), `js/app.js` et `js/heures.js` (interfaces). Tests : `tests/menage.test.mjs`.

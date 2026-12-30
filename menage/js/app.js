@@ -4,6 +4,7 @@ import * as M from './modele.js';
 import { controler, restantes } from './controles.js';
 import * as X from './echange.js';
 import * as E from './export.js';
+import * as P from './partage.js';
 import { lire, ecrire, estPersistant as testerStockage, PREFIXE } from './stockage.js';
 import { etatExemple } from './exemple.js';
 
@@ -44,8 +45,8 @@ function annoncer(texte) {
   clearTimeout(annoncer.t);
   annoncer.t = setTimeout(() => { $('annonce').textContent = ''; }, 4000);
 }
-async function copier(texte) {
-  try { await navigator.clipboard.writeText(texte); annoncer('Copié'); } catch {
+async function copier(texte, bouton) {
+  try { await navigator.clipboard.writeText(texte); annoncer('Copié'); if (bouton) bouton.textContent = 'Copié'; } catch {
     ouvrir('À copier', `<textarea readonly rows="8">${esc(texte)}</textarea>`, { fermer: 'Fermer' });
   }
 }
@@ -55,6 +56,17 @@ function telecharger(nom, contenu, type = 'text/csv') {
   a.download = nom;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+
+// ---------- Google Sheets ----------
+
+const partageActif = () => !!etat.partage.url && !etat.exemple;
+const boutonPartage = () => (partageActif() ? `<button data-a="partager">Mettre à jour Google Sheets${(etat.modifieLe ?? 0) > (etat.partage.envoyeLe ?? 0) ? ' •' : ''}</button>` : '');
+function etatPartage() {
+  const p = etat.partage;
+  if (!p.url) return '';
+  if (!p.envoyeLe) return 'Feuille reliée, jamais mise à jour.';
+  return `Dernière mise à jour : ${new Date(p.envoyeLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}.${etat.modifieLe > p.envoyeLe ? ' <b>Des changements ont été faits depuis.</b>' : ''}`;
 }
 
 // ---------- Dialogue ----------
@@ -124,7 +136,7 @@ function vueMois() {
   };
   return `${navMois()}
   <p class="resume">${m.cloture ? `<b>Mois clôturé le ${M.dateFr(m.cloture.le)}.</b> ` : ''}<b>${recues.length}</b> fiche${recues.length > 1 ? 's' : ''} sur ${emps.length}, dont <b>${recues.filter((e) => m.fiches[e.id].valideeLe).length}</b> validée(s). ${m.cloture ? '' : reste.length ? `<b class="alerte-texte">${reste.length} point${reste.length > 1 ? 's' : ''} à régler</b> avant l’envoi au comptable.` : recues.length ? 'Tout est cohérent : prêt pour le comptable.' : ''}</p>
-  <div class="actions">${m.cloture ? '' : '<button class="principal" data-a="importer">Coller une déclaration reçue</button><button data-a="demander">Demander les heures</button>'}<a class="bouton" href="#comptable">Préparer l’envoi au comptable</a></div>
+  <div class="actions">${m.cloture ? '' : '<button class="principal" data-a="importer">Coller une déclaration reçue</button><button data-a="demander">Demander les heures</button>'}<a class="bouton" href="#comptable">Préparer l’envoi au comptable</a>${boutonPartage()}</div>
   ${emps.length ? `<div class="defile"><table class="grille"><thead><tr><th class="nom">Employé</th>${sites.map((s) => `<th class="site"><span>${esc(s.nom)}</span></th>`).join('')}${inconnu ? '<th class="site"><span>Lieu à préciser</span></th>' : ''}<th>Total heures</th><th class="euro">Total euros</th><th>Fiche</th></tr></thead>
     ${groupe('Statut à préciser', emps.filter((e) => !e.statut))}${groupe('Salariés', emps.filter((e) => e.statut === 'salarie'))}${groupe('Sous-traitance', emps.filter((e) => e.statut === 'soustraitant'))}</table></div>` : '<p>Aucun employé ce mois-ci. <a href="#employes">Ajouter un employé</a></p>'}
   <h2>Contrôles</h2>${listeAnomalies(m.cloture ? an.filter((a) => a.vu) : an)}`;
@@ -233,7 +245,7 @@ function vueComptable() {
   ${vide ? '<p>Aucune heure pour ce mois.</p>' : r.cloture ? `<p class="resume"><b>Mois clôturé le ${M.dateFr(r.cloture.le)}.</b> Les fiches, les taux et les statuts de ce mois sont figés.</p>` : reste.length ? `<p class="resume"><b class="alerte-texte">Provisoire : ${reste.length} point${reste.length > 1 ? 's' : ''} à régler</b> avant de clôturer. <a href="#mois">Voir les contrôles</a></p>` : '<p class="resume">Tout est vérifié. Clôturez le mois, puis envoyez les documents au comptable.</p>'}
   ${vide ? '' : `<div class="actions sans-impression">${r.cloture ? '<button data-a="rouvrir">Rouvrir le mois</button>' : `<button class="principal" data-a="cloturer" ${reste.length ? 'disabled' : ''}>Clôturer le mois</button>`}
     <button data-a="mail">Écrire au comptable</button><button data-a="copier-texte">Copier le récapitulatif</button><button data-a="imprimer">Imprimer ou PDF</button></div>
-  <div class="actions sans-impression"><span>Tableaux pour Excel :</span><button data-a="csv" data-t="salaries">Salariés</button><button data-a="csv" data-t="soustraitance">Sous-traitance</button><button data-a="csv" data-t="detail">Détail jour par jour</button></div>
+  <div class="actions sans-impression"><span>Tableaux pour Excel :</span><button data-a="csv" data-t="salaries">Salariés</button><button data-a="csv" data-t="soustraitance">Sous-traitance</button><button data-a="csv" data-t="detail">Détail jour par jour</button>${boutonPartage()}</div>
   ${r.aPreciser.length ? `<p class="erreur">Statut à préciser, donc absents des tableaux : ${r.aPreciser.map((x) => `<a href="#fiche-${esc(x.id)}">${esc(x.nom)}</a>`).join(', ')}.</p>` : ''}
   <h2>Salariés : feuilles de paie</h2>${table(r.salaries, false)}<h2>Sous-traitance : contrôle des factures</h2>${table(r.soustraitants, true)}`}`;
 }
@@ -246,7 +258,11 @@ function vueReglages() {
   <h2>Seuils des contrôles</h2><p>Demandez au comptable le minimum horaire à jour (SMIC et convention collective de la propreté). Sans valeur, ce contrôle est inactif.</p>
   <div class="champs">${champ('minNet', 'Taux horaire minimum net, en €', n(r.minNet), 'id="r-mn" inputmode="decimal"')}${champ('minBrut', 'Taux horaire minimum brut, en €', n(r.minBrut), 'id="r-mb" inputmode="decimal"')}${champ('maxJour', 'Heures maximum par jour', n(r.maxJour), 'id="r-mj" inputmode="decimal" required')}${champ('maxSemaine', 'Heures maximum par semaine', n(r.maxSemaine), 'id="r-ms" inputmode="decimal" required')}${champ('ecartPct', 'Écart toléré avec le planning, en %', n(r.ecartPct), 'id="r-ec" inputmode="decimal" required')}</div>
   <div class="actions"><button class="principal">Enregistrer</button></div></form>
-  <h2>Sauvegarde</h2><p>Vos données restent dans ce navigateur, sur cet appareil : rien n’est envoyé sur internet. Si vous effacez les données du navigateur ou changez d’appareil, seule une sauvegarde permet de les retrouver. ${etat.sauvegardeLe ? `Dernière sauvegarde : ${new Date(etat.sauvegardeLe).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde faite.'}</p>
+  <h2>Partage dans Google Sheets</h2>
+  <p>Une copie à consulter, dans une feuille Google qui vous appartient. Les changements faits dans la feuille ne reviennent pas dans Nickel et sont remplacés à la mise à jour suivante. ${etatPartage()}</p>
+  ${etat.exemple ? '<p>Effacez d’abord l’exemple pour relier votre feuille.</p>' : `<fieldset><legend>Ajouter aussi à la feuille, visible par toutes les personnes invitées</legend>${Object.entries(P.OPTIONS).map(([k, t]) => `<label class="case"><input type="checkbox" id="p-${k}" data-partage="${k}" ${etat.partage[k] ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>
+  <div class="actions">${boutonPartage()}<button data-a="relier">${etat.partage.url ? 'Revoir la liaison' : 'Relier une feuille Google'}</button>${etat.partage.url ? '<button data-a="delier">Ne plus partager</button>' : ''}</div>`}
+  <h2>Sauvegarde</h2><p>Vos données restent dans ce navigateur, sur cet appareil. Elles n’en sortent que si vous les envoyez : comptable, Google Sheets, sauvegarde. Si vous effacez les données du navigateur ou changez d’appareil, seule une sauvegarde permet de les retrouver. ${etat.sauvegardeLe ? `Dernière sauvegarde : ${new Date(etat.sauvegardeLe).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde faite.'}</p>
   <div class="actions"><button data-a="sauvegarder">Télécharger une sauvegarde</button><button data-a="restaurer">Restaurer une sauvegarde</button><button class="danger" data-a="effacer">Tout effacer</button></div>`;
 }
 
@@ -445,7 +461,7 @@ const ACTIONS = {
     const e = M.parId(etat.employes, b.dataset.id);
     ouvrir(`Lien de ${M.nomEmploye(e)}`, `${sansNumero()}<p>Ce lien ouvre la page de déclaration avec les lieux et horaires de cette personne. Il ne contient ni taux ni salaire. Renvoyez-le si son planning change.</p><div class="actions">${boutonsEnvoi(e)}<a class="bouton" target="_blank" rel="noopener" href="${esc(messageInvitation(e).url)}">Voir la page</a></div>`, { fermer: 'Fermer' });
   },
-  'copier-lien': (b) => copier(messageInvitation(M.parId(etat.employes, b.dataset.id)).texte),
+  'copier-lien': (b) => copier(messageInvitation(M.parId(etat.employes, b.dataset.id)).texte, b),
   cloturer: () => confirmer(`Clôturer ${M.nomMois(mois)} ?`, 'Les fiches ne seront plus modifiables, et les taux et statuts de ce mois seront figés. Vous pourrez rouvrir le mois si besoin.', 'Clôturer', () => modifier((s) => {
     if (!restantes(controler(s, mois, aujourdhui())).length) M.cloturer(s, mois, aujourdhui());
   })),
@@ -459,6 +475,43 @@ const ACTIONS = {
   },
   exemple: () => { mois = M.decalerMois(aujourdhui().slice(0, 7), -1); modifier((s) => Object.assign(s, etatExemple(mois))); },
   'fin-exemple': () => { mois = M.moisATraiter(aujourdhui()); modifier((s) => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, M.etatVide()); }); location.hash = 'mois'; },
+  relier: () => {
+    if (!etat.partage.cle) modifier((s) => { s.partage.cle = P.nouvelleCle(); }, { sauvegarde: true });
+    ouvrir('Relier une feuille Google', `<p>À faire une seule fois, de préférence sur un ordinateur.</p><ol class="etapes">
+      <li>Créez une feuille vide sur <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> et donnez-lui un nom.</li>
+      <li>Dans la feuille : menu <b>Extensions</b>, puis <b>Apps Script</b>.</li>
+      <li>Effacez ce qui s’affiche, collez le script, puis enregistrez. <button type="button" data-a="copier-script">Copier le script</button></li>
+      <li>En haut à droite : <b>Déployer</b>, <b>Nouveau déploiement</b>, type <b>Application Web</b>. Exécuter en tant que : <b>Moi</b>. Qui a accès : <b>Tout le monde</b>.</li>
+      <li>Cliquez sur <b>Déployer</b> et autorisez l’accès. Si Google affiche « application non validée », c’est votre propre script : <b>Paramètres avancés</b>, puis <b>Accéder au projet</b>.</li>
+      <li>Copiez l’<b>URL de l’application Web</b> et collez-la ici.</li></ol>
+      <p><small>« Tout le monde » concerne l’adresse du script, pas la feuille : sans votre clé secrète, il refuse tout, et il ne permet pas de lire la feuille.</small></p>
+      ${champ('url', 'URL de l’application Web', etat.partage.url, 'id="p-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" required')}`, {
+      valider: 'Relier',
+      action(d) {
+        const url = d.url.trim();
+        if (!P.urlValide(url)) return 'Cette adresse ne convient pas : elle commence par https://script.google.com/ et finit par /exec.';
+        modifier((s) => { s.partage.url = url; }, { sauvegarde: true });
+        annoncer('Feuille reliée. Choisissez quoi partager, puis mettez à jour.');
+      },
+    });
+  },
+  'copier-script': async (b) => {
+    try { await navigator.clipboard.writeText(P.scriptGoogle(etat.partage.cle)); b.textContent = 'Script copié'; $('d-erreur').textContent = ''; } catch { $('d-erreur').textContent = 'Copie impossible dans ce navigateur : essayez avec Chrome, Edge ou Safari.'; }
+  },
+  delier: () => confirmer('Ne plus partager ?', 'Nickel n’enverra plus rien. La feuille Google reste telle quelle : supprimez-la ou retirez les accès dans Google si besoin.', 'Ne plus partager', () => modifier((s) => { Object.assign(s.partage, M.etatVide().partage); }, { sauvegarde: true })),
+  partager: async (b) => {
+    b.disabled = true;
+    b.textContent = 'Envoi…';
+    const debut = Date.now();
+    try {
+      await P.envoyer(etat.partage, P.construireOnglets(etat, etat.partage, new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })));
+      modifier((s) => { s.partage.envoyeLe = debut; }, { sauvegarde: true });
+      annoncer('Google Sheets est à jour');
+    } catch (err) {
+      afficher();
+      ouvrir('Google Sheets n’est pas à jour', `<p>${esc(err.message)}</p>`, { fermer: 'Fermer' });
+    }
+  },
   sauvegarder: () => {
     modifier((s) => { s.sauvegardeLe = Date.now(); }, { sauvegarde: true });
     telecharger(`nickel-sauvegarde-${aujourdhui()}.json`, JSON.stringify(etat, null, 1), 'application/json');
@@ -487,6 +540,8 @@ document.addEventListener('click', (ev) => {
 dialogue.addEventListener('change', (ev) => { if (['statut', 'mutuelleType'].includes(ev.target.name)) lierStatut(); });
 
 vue.addEventListener('change', (ev) => {
+  const option = ev.target.dataset.partage;
+  if (option) { const coche = ev.target.checked; modifier((s) => { s.partage[option] = coche; }); return; }
   const c = ev.target.dataset.c;
   if (!c) return;
   const ligne = ev.target.closest('[data-l]').dataset.l;

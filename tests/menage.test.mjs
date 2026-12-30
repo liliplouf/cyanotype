@@ -5,6 +5,7 @@ import * as M from '../menage/js/modele.js';
 import { controler, restantes } from '../menage/js/controles.js';
 import * as X from '../menage/js/echange.js';
 import * as E from '../menage/js/export.js';
+import * as P from '../menage/js/partage.js';
 import { etatExemple } from '../menage/js/exemple.js';
 
 const MOIS = '2026-11', JOUR = '2026-12-02';
@@ -181,4 +182,62 @@ describe('exports et sauvegarde', () => {
     const e = etatExemple(MOIS);
     for (const t of ['en même temps', 'expirée', 'Mutuelle à renseigner', 'Aucune heure', 'Écart avec le planning']) a(t, e);
   });
+});
+
+describe('partage Google Sheets', () => {
+  const secret = () => {
+    const e = base([ligne('2026-11-03', 450, { note: 'code 4321' })], { telephone: '0611', email: 'a@b.fr', mutuelle: { type: 'cmu', fin: '2027-05-01', note: '' }, notes: 'NOTE' }, { montants: [{ id: 'm', libelle: 'Avance', montant: -10 }], message: 'MSG' });
+    e.sites[0].notes = 'digicode';
+    return e;
+  };
+  const choix = (o = {}) => ({ montants: false, mutuelle: false, contacts: false, ...o });
+  test('par défaut : ni euros, ni mutuelle, ni coordonnées ; notes et messages jamais', () => {
+    const t = JSON.stringify(P.construireOnglets(secret(), choix(), 'x'));
+    for (const mot of ['uro', 'Taux', 'CMU', 'utuelle', '0611', 'a@b.fr', '4321', 'NOTE', 'MSG', 'digicode', 'Avance']) assert.ok(!t.includes(mot), mot);
+    const tout = JSON.stringify(P.construireOnglets(secret(), choix({ montants: true, mutuelle: true, contacts: true }), 'x'));
+    for (const mot of ['Total euros', 'CMU', '0611', '57.5']) assert.ok(tout.includes(mot), mot);
+    for (const mot of ['4321', 'NOTE', 'MSG', 'digicode']) assert.ok(!tout.includes(mot), mot);
+  });
+  test('colonnes alignées et totaux exacts', () => {
+    const e = etatExemple(MOIS);
+    for (const o of P.construireOnglets(e, choix({ montants: true, mutuelle: true, contacts: true }), 'x')) {
+      for (const r of o.rangs.slice(o.entete)) assert.equal(r.length, o.rangs[o.entete - 1].length, o.nom);
+    }
+    const [m] = P.construireOnglets(e, choix(), 'x');
+    assert.equal(m.rangs.at(-1).at(-2), 205);
+  });
+  test('adresse du script', () => {
+    assert.ok(P.urlValide('https://script.google.com/macros/s/AKfy-_1/exec') && P.urlValide('https://script.google.com/a/macros/boite.fr/s/AK/exec'));
+    for (const u of ['https://script.google.com/macros/s/AK/dev', 'https://evil.fr/macros/s/AK/exec', 'https://docs.google.com/spreadsheets/d/x']) assert.ok(!P.urlValide(u));
+  });
+  // Faux Google : vérifie la logique du script, pas le service réel.
+  function google(noms) {
+    const f = new Map();
+    const feuille = (nom) => ({ nom, v: null, getName: () => nom, clear() { this.v = null; }, setFrozenRows() {},
+      getRange(l, c, h, w) { const s = this; const z = new Proxy({}, { get: (_, k) => (x) => { if (k === 'setValues') { assert.ok(x.length === h && x.every((r) => r.length === w)); s.v = x; } return z; } }); return z; } });
+    for (const n of noms) f.set(n, feuille(n));
+    const classeur = { getSheetByName: (n) => f.get(n) ?? null, insertSheet: (n) => { f.set(n, feuille(n)); return f.get(n); }, getSheets: () => [...f.values()], deleteSheet: (s) => f.delete(s.nom) };
+    const doPost = new Function('LockService', 'SpreadsheetApp', 'ContentService', `${P.scriptGoogle('cle1')};return doPost`)(
+      { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, { getActiveSpreadsheet: () => classeur },
+      { MimeType: {}, createTextOutput: (t) => ({ setMimeType: () => t }) });
+    return { f, appel: async (_u, o) => ({ json: async () => JSON.parse(doPost({ postData: { contents: o.body } })) }) };
+  }
+  test('script : écrit, retire les anciens onglets Nickel, laisse les autres', async () => {
+    const g = google(['Feuille 1', 'Nickel 2020-01']);
+    const e = secret();
+    e.employes[0].prenom = '=1+1';
+    await P.envoyer({ url: 'u', cle: 'cle1' }, P.construireOnglets(e, choix({ contacts: true }), 'x'), g.appel);
+    assert.deepEqual([...g.f.keys()].sort(), ['Feuille 1', 'Nickel 2026-11', 'Nickel Clients', 'Nickel Détail', 'Nickel Employés']);
+    assert.equal(g.f.get('Nickel 2026-11').v[3][0], "'=1+1");
+    assert.equal(g.f.get('Nickel Employés').v[1][4], "'0611");
+    assert.ok(g.f.get('Nickel Détail').v[1][1] instanceof Date);
+  });
+  test('script : mauvaise clé ou onglet étranger refusés, rien n’est écrit', async () => {
+    const g = google(['Feuille 1']);
+    await assert.rejects(P.envoyer({ cle: 'non' }, [{ nom: 'Nickel X', entete: 1, rangs: [['a']] }], g.appel), /Clé incorrecte/);
+    await assert.rejects(P.envoyer({ cle: 'cle1' }, [{ nom: 'Feuille 1', entete: 1, rangs: [['a']] }], g.appel), /inattendus/);
+    assert.deepEqual([...g.f.keys()], ['Feuille 1']);
+    await assert.rejects(P.envoyer({ cle: 'cle1' }, [], async () => { throw new TypeError(); }), /ne répond pas/);
+  });
+  test('ancienne sauvegarde sans partage : complétée', () => { const e = M.etatVide(); delete e.partage; assert.equal(M.normaliser(e).partage.url, ''); });
 });

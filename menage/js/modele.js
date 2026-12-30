@@ -21,6 +21,7 @@ export function etatVide() {
       minNet: null, minBrut: null, maxJour: 10, maxSemaine: 48, ecartPct: 10,
     },
     groupes: [], sites: [], societes: [], employes: [], mois: {},
+    partage: { url: '', cle: '', montants: false, mutuelle: false, contacts: false, envoyeLe: null },
     exemple: false,
   };
 }
@@ -31,7 +32,7 @@ export function normaliser(brut) {
     throw new Error('Ce fichier n’est pas une sauvegarde Nickel.');
   }
   const vide = etatVide();
-  const e = { ...vide, ...brut, reglages: { ...vide.reglages, ...brut.reglages } };
+  const e = { ...vide, ...brut, reglages: { ...vide.reglages, ...brut.reglages }, partage: { ...vide.partage, ...brut.partage } };
   e.employes = e.employes.map((x) => ({ ...nouvelEmploye(), ...x, mutuelle: { ...nouvelEmploye().mutuelle, ...x.mutuelle } }));
   for (const m of Object.values(e.mois)) {
     m.fiches ??= {};
