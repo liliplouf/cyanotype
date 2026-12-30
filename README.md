@@ -127,3 +127,9 @@ pédagogique (Bühlmann ZHL-16C avec facteurs de gradient, plongée multiniveaux
 charge en azote des 16 compartiments). En local : `./start.sh` puis
 http://localhost:8000/plongee/ ; en ligne : https://liliplouf.github.io/cyanotype/plongee/.
 Documentation : [`plongee/README.md`](plongee/README.md).
+
+## Autre outil du dépôt : Nickel
+
+Le dossier [`menage/`](menage/) contient **Nickel**, le suivi des heures d'une entreprise de nettoyage
+(déclarations des employés, contrôles, envoi au comptable). En local : http://localhost:8000/menage/.
+Documentation : [`menage/README.md`](menage/README.md).
